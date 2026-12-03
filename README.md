@@ -169,6 +169,15 @@ rather than to this repository:
 | [aria2](https://aria2.github.io/) | GPL-2.0 | Optional parallel downloading |
 | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | BSD-3-Clause | Optional upscaling |
 
+## Contributing
+
+Bug reports and patches are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). If a site
+does not work, the **detection log** the app can export is what makes the report
+actionable.
+
+Security issues: please report them privately, as described in
+[SECURITY.md](SECURITY.md).
+
 ## Licence
 
 MIT — see [LICENSE](LICENSE).

@@ -1,0 +1,41 @@
+# Changelog
+
+Notable changes. Dates are release dates; the project is developed continuously, so
+anything not yet tagged lives under Unreleased.
+
+## Unreleased
+
+### Added
+
+- Windows installer, built and published from CI on a `v*` tag — no Windows machine
+  needed to cut a release
+- Self-update for installed builds, alongside the existing source-replacement updater
+- Integration test suite that drives the real yt-dlp and FFmpeg against media it
+  generates and serves locally
+- Static checks (ESLint) and CI running tests on every push
+- English README, contributing and security documentation
+- Ad and tracker blocking in the built-in browser, including script-opened popups
+- Clipboard watching: copy a video URL and the app offers to fetch it
+- File downloads from the built-in browser, which previously did nothing
+- Bookmarks, history, tabs and keyboard shortcuts in the built-in browser
+- 10-second before/after preview for post-processing
+- Detection log export in both the app and the extension
+
+### Fixed
+
+- Direct media links were rejected when yt-dlp could not determine the codecs,
+  reported as "no playable format found"
+- Post-processing crashed on files with embedded thumbnails
+- The output path was guessed from tool output and could point at a deleted temp file
+- The built-in browser's session was not applied, so logins were not kept and streams
+  were not detected
+- The extension discarded everything it had collected whenever its service worker
+  restarted
+- Auto-start and shortcuts broke when the install path contained a space
+- New tabs and middle-clicked links opened blank
+- Rate-limit errors from GitHub were reported as a bare HTTP code
+
+### Security
+
+- Downloads of executables and of the app's own source now only follow redirects to
+  GitHub-owned hosts, and reject plain HTTP

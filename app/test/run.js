@@ -20,6 +20,7 @@ const suites = [
   'stream-detect.test.js',
   'detect.test.js',
   'diagnostics.test.js',
+  'trusted-hosts.test.js',
   'update.test.js',
   'updater-packaged.test.js',
   'launcher.test.js',

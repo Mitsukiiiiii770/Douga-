@@ -24,6 +24,7 @@ const crypto = require('crypto');
 
 const zip = require('./zip');
 const settings = require('./settings');
+const trusted = require('../shared/trusted-hosts');
 
 const OWNER = 'Mitsukiiiiii770';
 const REPO = 'Douga-';
@@ -163,6 +164,9 @@ function tokenFor(url, explicit) {
 function get(url, { etag = null, redirects = 0 } = {}) {
   return new Promise((resolve, reject) => {
     if (redirects > 8) return reject(new UpdateError('リダイレクトが多すぎます'));
+    // 落としたソースは入れ替えられ、次の起動で動く。
+    // 飛び先が GitHub の持ち物であることを毎回確かめる
+    if (!trusted.isTrusted(url)) return reject(new UpdateError(trusted.refusal(url)));
     const headers = { 'User-Agent': 'Douga', Accept: '*/*' };
     // 非公開リポジトリは、トークンが無いと 404 になる（403 ではない）
     const token = tokenFor(url);

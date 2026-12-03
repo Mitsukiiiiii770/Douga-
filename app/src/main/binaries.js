@@ -7,6 +7,7 @@ const https = require('https');
 const { spawn, execFile } = require('child_process');
 const { app } = require('electron');
 const settings = require('./settings');
+const trusted = require('../shared/trusted-hosts');
 
 const IS_WIN = process.platform === 'win32';
 const EXE = IS_WIN ? '.exe' : '';
@@ -202,6 +203,9 @@ async function status({ fresh = false } = {}) {
 function download(url, dest, onProgress, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 8) return reject(new Error('リダイレクトが多すぎます'));
+    // 落としたものはそのまま実行する。取得元が入れ替われば
+    // 任意のコードが動くことになるので、飛び先を確かめてから取りに行く
+    if (!trusted.isTrusted(url)) return reject(new Error(trusted.refusal(url)));
     https
       .get(url, { headers: { 'User-Agent': 'Douga' } }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
