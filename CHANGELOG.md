@@ -3,9 +3,7 @@
 Notable changes. Dates are release dates; the project is developed continuously, so
 anything not yet tagged lives under Unreleased.
 
-## Unreleased
-
-## 0.2.0 — 2026-12-03
+## Unreleased — 0.2.0
 
 ### Added
 
