@@ -1,0 +1,53 @@
+# インストーラを作って公開する。
+#
+# v1.2.3 のような印（タグ）を押すと、Windows 上で組み立てて
+# GitHub Releases に置く。利用者のアプリはそこを見て自動更新する。
+#
+# 手元に Windows が無くても配布できる。
+#
+#   git tag v0.2.0
+#   git push origin v0.2.0
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # 試しに組み立てたいときは画面から手で動かせる（公開はしない）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 公開する前に、壊れていないことを確かめる。
+      # 依存の取得が要らないので先に走らせる
+      - name: テスト
+        run: node test/run.js
+        working-directory: app
+
+      - name: 依存の取得
+        run: npm install
+        working-directory: app
+
+      - name: 組み立てと公開
+        # タグから来たときだけ公開する。手で動かしたときは組み立てのみ
+        run: npx electron-builder --win --publish ${{ startsWith(github.ref, 'refs/tags/') && 'always' || 'never' }}
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 成果物を残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: douga-windows
+          path: app/dist/*.exe
+          if-no-files-found: error

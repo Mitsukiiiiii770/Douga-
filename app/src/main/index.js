@@ -18,6 +18,7 @@ const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
 const diagnostics = require('./diagnostics');
 const update = require('./update');
+const packagedUpdater = require('./updater-packaged');
 const pageMetaScript = require('../shared/page-meta-script');
 
 let mainWindow = null;
@@ -293,7 +294,30 @@ ipcMain.handle('diagnostics:preview', () => diagnostics.report());
  */
 let pendingUpdate = null;
 
+/**
+ * 更新の経路は配布の形で変わる。
+ *
+ *   ソースのまま  … update.js がファイルを入れ替える
+ *   インストーラ  … ソースは読み取り専用の書庫に入るので入れ替えられない。
+ *                   新しいインストーラを落として差し替える
+ */
+function packaged() {
+  return app.isPackaged;
+}
+
+packagedUpdater.on('state', (info) => send('update:state', info));
+
 ipcMain.handle('update:check', async (_event, options = {}) => {
+  if (packaged()) {
+    const result = await packagedUpdater.check();
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      packaged: true,
+      upToDate: !result.available,
+      version: result.version
+    };
+  }
   try {
     const result = await update.check({ auto: !!options.auto });
     // 回数制限中や、直前に確認済みの場合は問い合わせ自体を省く
@@ -332,6 +356,13 @@ ipcMain.handle('update:autoApply', async () => {
   const cfg = settings.get();
   if (!cfg.autoUpdateCheck || !cfg.autoUpdateApply) return { ok: true, skipped: true };
 
+  // インストーラ版では、勝手に入れ替えない。
+  // 入れ替えにはアプリを閉じる必要があり、作業中に起きると困る
+  if (packaged()) {
+    const found = await packagedUpdater.check();
+    return { ok: true, skipped: true, packaged: true, available: !!found.available };
+  }
+
   // ダウンロード中にソースを入れ替えない。動いている処理の足元を崩さないため
   const busy = queue.list().some((job) => queue.ACTIVE_STATUSES.includes(job.status));
   if (busy) return { ok: true, skipped: true, reason: 'busy' };
@@ -353,6 +384,11 @@ ipcMain.handle('update:autoApply', async () => {
 });
 
 ipcMain.handle('update:apply', async () => {
+  if (packaged()) {
+    // 落とし終わると state:'ready' が飛ぶ。入れ替えは利用者が押したとき
+    const result = await packagedUpdater.download();
+    return result.ok ? { ok: true, packaged: true, downloading: true } : result;
+  }
   try {
     const tree = pendingUpdate ? pendingUpdate.tree : null;
     const version = pendingUpdate ? pendingUpdate.version : null;
@@ -427,6 +463,8 @@ ipcMain.handle('app:restart', () => {
 });
 
 ipcMain.handle('update:restart', () => {
+  // インストーラ版で新しい版を落とし終えていれば、入れ替えてから起動し直す
+  if (packaged() && packagedUpdater.install()) return true;
   // 実行中のダウンロードがあれば、再開できる形で止めてから落とす
   app.relaunch();
   app.exit(0);
@@ -510,6 +548,7 @@ ipcMain.handle('update:choosePatchDir', async () => {
 
 ipcMain.handle('update:version', () => ({
   app: app.getVersion(),
+  packaged: app.isPackaged,
   commit: update.localCommit(),
   branch: update.BRANCH,
   // どのフォルダを動かしているか。コピーが複数あると、

@@ -21,6 +21,7 @@ const suites = [
   'detect.test.js',
   'diagnostics.test.js',
   'update.test.js',
+  'updater-packaged.test.js',
   'launcher.test.js',
   'outpath.test.js',
   'browse.test.js',

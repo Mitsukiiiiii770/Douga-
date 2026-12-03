@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('douga', {
     check: (options) => ipcRenderer.invoke('update:check', options),
     apply: () => ipcRenderer.invoke('update:apply'),
     autoApply: () => ipcRenderer.invoke('update:autoApply'),
+    // インストーラ版の更新の進み具合
+    onState: listen('update:state'),
     restart: () => ipcRenderer.invoke('update:restart'),
     version: () => ipcRenderer.invoke('update:version'),
     openFolder: () => ipcRenderer.invoke('update:openFolder'),

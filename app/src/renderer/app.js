@@ -1439,6 +1439,7 @@ async function showVersion() {
     $('update-version').textContent = `バージョン ${info.app}（${info.branch} / ${commit}）`;
     // コピーが複数あると、どれを動かしているか分からなくなる
     $('update-root').textContent = info.root ? `場所: ${info.root}` : '';
+    state.packaged = !!info.packaged;
   } catch {
     $('update-version').textContent = '';
   }
@@ -1523,6 +1524,16 @@ function announceUpdate() {
       return;
     }
 
+    // インストーラ版は、入れ替えるファイルの一覧を持たない。
+    // 版の番号だけ出して、落とすところへ進ませる
+    if (result.packaged) {
+      updateStatus(
+        `新しい版 ${result.version || ''} があります。「更新する」を押すと落とします。`
+      );
+      $('update-apply').hidden = false;
+      return;
+    }
+
     const count =
       result.changes.changed.length + result.changes.added.length + result.changes.removed.length;
     const note = result.latest.message ? `「${result.latest.message}」` : '';
@@ -1564,6 +1575,12 @@ $('update-apply').addEventListener('click', async (event) => {
     const result = await api.update.apply();
     if (!result.ok) {
       updateStatus(result.error, true);
+      return;
+    }
+    // インストーラ版は落とし終わるまで時間がかかる。
+    // 進み具合は update:state で届くので、ここでは待たない
+    if (result.downloading) {
+      updateStatus('新しい版を落としています…');
       return;
     }
     await showVersion();
@@ -1636,6 +1653,28 @@ function announceUpdate() {
 });
 
 $('update-restart').addEventListener('click', () => api.update.restart());
+
+/**
+ * インストーラ版の更新の進み具合。
+ * ソース配布では飛んでこない。
+ */
+api.update.onState((info) => {
+  if (!info) return;
+  if (info.state === 'downloading') {
+    updateStatus(`新しい版を落としています… ${info.percent}%`);
+    return;
+  }
+  if (info.state === 'ready') {
+    updateStatus(
+      `新しい版 ${info.version || ''} の準備ができました。「再起動して反映」で入れ替えます。`
+    );
+    $('update-apply').hidden = true;
+    $('update-restart').hidden = false;
+    announceUpdate();
+    return;
+  }
+  if (info.state === 'error') updateStatus(info.error, true);
+});
 
 showVersion();
 

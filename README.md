@@ -68,12 +68,21 @@ particular, knowingly downloading infringing copies can itself be unlawful.
 ## Requirements
 
 - **Windows 10 or 11** (the app runs on macOS and Linux, but the launcher, the
-  installer path and the auto-start option are Windows-only)
-- **[Node.js](https://nodejs.org/) LTS** — needed because the app currently ships as
-  source rather than as an installer
+  installer and the auto-start option are Windows-only)
+- **[Node.js](https://nodejs.org/) LTS** — only when running from source
 - yt-dlp and FFmpeg — **installed from inside the app**, no manual setup
 
 ## Getting started
+
+### Installer
+
+Grab the latest `.exe` from [Releases](https://github.com/Mitsukiiiiii770/Douga-/releases)
+and run it. Nothing else is needed. The build is unsigned, so Windows SmartScreen will
+warn on first run — choose **More info** → **Run anyway**.
+
+The app updates itself from Releases: **設定 → 更新を確認**, then restart when prompted.
+
+### From source
 
 1. Download this repository (green **Code** button → **Download ZIP**) and extract it
 2. Run `Douga起動.bat`. The first launch fetches dependencies and takes a few minutes
@@ -132,6 +141,14 @@ npm start          # run the app
 npm test           # 916 unit tests, no dependencies required
 npm run lint       # static checks
 npm run test:integration   # real yt-dlp and FFmpeg, needs both installed
+npm run dist       # build the Windows installer
+```
+
+Pushing a `v*` tag builds and publishes the installer from CI, so releases do not
+require a Windows machine:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
 Unit tests replace Electron and the external binaries, so they run on plain Node with
