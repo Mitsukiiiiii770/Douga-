@@ -254,7 +254,18 @@ function normalizeFormats(info) {
     if (f.format_id === 'source' && !f.url) continue;
     const hasVideo = f.vcodec && f.vcodec !== 'none';
     const hasAudio = f.acodec && f.acodec !== 'none';
-    if (!hasVideo && !hasAudio) continue;
+
+    // 中身が分からないだけの形式を捨てない。
+    //
+    // 直リンク（.mp4 を直に指している等）では、yt-dlp は中身を調べないので
+    // vcodec も acodec も null になる。両方不明というだけで捨てると
+    // 「再生できる形式が見つかりません」になり、取得できるものを逃す。
+    // このアプリは最後に直リンクへ落ちる作りなので、ここは効く。
+    //
+    // 捨てるのは「映像も音声も無い」と yt-dlp が明言した場合だけにする。
+    const saysEmpty = f.vcodec === 'none' && f.acodec === 'none';
+    const unknown = !hasVideo && !hasAudio && !saysEmpty && !!f.url;
+    if (!hasVideo && !hasAudio && !unknown) continue;
     out.push({
       id: f.format_id,
       ext: f.ext || '',
@@ -272,7 +283,9 @@ function normalizeFormats(info) {
       audioChannels: f.audio_channels || null,
       filesize: f.filesize || f.filesize_approx || null,
       note: f.format_note || '',
-      kind: hasVideo && hasAudio ? 'both' : hasVideo ? 'video' : 'audio',
+      // 中身が分からないものは、ひとまとまりのファイルとして扱う。
+      // 直リンクは映像と音声が入った 1 本であることがほとんど
+      kind: hasVideo && hasAudio ? 'both' : hasVideo ? 'video' : hasAudio ? 'audio' : 'both',
       language: f.language || null
     });
   }

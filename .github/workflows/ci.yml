@@ -26,3 +26,27 @@ jobs:
       - name: テスト
         run: node test/run.js
         working-directory: app
+
+  # 実物の yt-dlp と ffmpeg を通す検証。
+  #
+  # 単体テストは外部の実行ファイルを差し替えているので、
+  # 「引数の組み立て方が実物に通じるか」は確かめられない。
+  # これまで見つかった不具合の多くはそこだったので、別に走らせる。
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: ffmpeg の用意
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: yt-dlp の用意
+        run: pipx install yt-dlp || pip install --user yt-dlp
+
+      - name: 実機検証
+        run: node test/integration/run.js
+        working-directory: app

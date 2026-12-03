@@ -163,5 +163,52 @@ const formats = [
 
   binaries.aria2c = realAria;
 
+  group('中身が分からない形式を捨てない');
+  // 直リンク（.mp4 を直に指している等）では、yt-dlp は中身を調べないので
+  // vcodec も acodec も null になる。両方不明というだけで捨てると
+  // 「再生できる形式が見つかりません」になり、取れるものを逃す。
+  // このアプリは最後に直リンクへ落ちる作りなので、ここは効く
+  const unknownCodec = engine.normalizeFormats({
+    formats: [
+      {
+        format_id: 'mp4',
+        ext: 'mp4',
+        url: 'https://site.example/video.mp4',
+        protocol: 'http',
+        vcodec: null,
+        acodec: null
+      }
+    ]
+  });
+  check('不明なだけなら残す', unknownCodec.length === 1, unknownCodec.length);
+  check('ひとまとまりとして扱う', unknownCodec[0] && unknownCodec[0].kind === 'both');
+  check('分からない符号化は空にする', unknownCodec[0] && unknownCodec[0].vcodec === null);
+
+  const saysEmpty = engine.normalizeFormats({
+    formats: [
+      { format_id: 'x', ext: 'mp4', url: 'https://site.example/v', vcodec: 'none', acodec: 'none' }
+    ]
+  });
+  check(
+    '映像も音声も無いと明言されたものは捨てる',
+    saysEmpty.length === 0,
+    '字幕やサムネイルだけの項目まで候補に出さない'
+  );
+
+  const noUrl = engine.normalizeFormats({
+    formats: [{ format_id: 'x', ext: 'mp4', vcodec: null, acodec: null }]
+  });
+  check('取得先が無いものも捨てる', noUrl.length === 0, '選んでも取れない');
+
+  check(
+    '分かっているものは従来どおり',
+    engine.normalizeFormats({
+      formats: [
+        { format_id: 'a', ext: 'mp4', url: 'u', vcodec: 'avc1', acodec: 'none', height: 1080 },
+        { format_id: 'b', ext: 'm4a', url: 'u', vcodec: 'none', acodec: 'mp4a' }
+      ]
+    }).map((f) => f.kind).join(',') === 'video,audio'
+  );
+
   done('quality');
 })();

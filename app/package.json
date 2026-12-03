@@ -8,7 +8,8 @@
     "dist": "electron-builder --win",
     "icons": "node ../tools/generate-icons.js",
     "test": "node test/run.js",
-    "lint": "eslint .."
+    "lint": "eslint ..",
+    "test:integration": "node test/integration/run.js"
   },
   "author": "",
   "license": "MIT",
