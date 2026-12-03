@@ -5,6 +5,8 @@ anything not yet tagged lives under Unreleased.
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-03
+
 ### Added
 
 - Windows installer, built and published from CI on a `v*` tag — no Windows machine
