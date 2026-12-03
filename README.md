@@ -1,515 +1,157 @@
 # Douga
 
-ブラウザで再生中の動画を検出してダウンロードする **Chrome 拡張機能** と、URL を入力してダウンロードする **Windows デスクトップアプリ**。両者は localhost 経由で連携します。
+*English · [日本語](README.ja.md)*
 
-```
-┌────────────────────┐   POST /capture    ┌──────────────────────┐
-│  Chrome 拡張 (MV3) │ ─────────────────▶ │  Douga デスクトップ  │
-│  ページ上の動画を  │  127.0.0.1:47615   │  yt-dlp + ffmpeg で  │
-│  検出・一覧表示    │ ◀───────────────── │  解析 / 変換 / 保存  │
-└────────────────────┘   画質リスト・進捗 └──────────────────────┘
-```
+A desktop app that finds the video playing on a page and downloads it, built on
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/).
+A Chrome extension is included, but it is optional — the app has its own browser.
 
-## できること
+> **Status:** usable, actively developed, Windows-first. Built and tested by a very
+> small number of people. Expect rough edges.
 
-- 開いているページで再生中／読み込まれた動画の検出（`<video>`、HLS `.m3u8`、DASH `.mpd`、直リンク `.mp4` など）
-- 検出した動画をワンクリックでデスクトップアプリに送信
-- URL を貼るだけの単体ダウンロード（拡張なしでも使える）
-- 画質を選んで保存。既定で HDR・高フレームレート・高効率コーデックを優先し、無劣化で保存
-- 音声のみ抽出（既定は再エンコードなしで元の音質のまま）
-- HLS/DASH のセグメント並列ダウンロードと mp4 への結合
-- ログインが必要なサイト向けの Cookie 引き継ぎ（拡張側でオプトイン）
-- ダウンロードキュー、同時実行数制御、進捗・速度・残り時間表示
-- キューはアプリを閉じても残る。前回実行中だったものは「中断」として一覧に残り、ボタン一つでまとめて再開できる
-- プレイリストの一括追加
+## Why another downloader
 
-## 拡張機能は任意です
+Most tools keep a list of supported sites, and stop working the moment you visit one
+that is not on it. **Douga keeps no such list.** Every site goes through the same
+chain, and the first step that succeeds wins:
 
-**アプリだけで完結します。** 「ブラウザ」タブに内蔵ブラウザがあり、そこで動画を再生すると配信 URL を自動で見つけます。Electron 自体が Chromium なので、拡張機能がやっていること（配信 URL の検出・Cookie の取得・ページ情報の読み取り）はアプリの中で全部できます。
+1. Hand the page URL to yt-dlp — this covers the many sites it already knows
+2. Try the HLS / DASH manifests seen on the page — this covers sites it does not
+3. Try direct media links, largest first
+4. Fall back to links demoted as ads or tracking, if nothing else is left
 
-- ログインが必要なサイトは、内蔵ブラウザの中でログインしてください。その情報は専用の区画に保存され、普段使いのブラウザとは分離されます
-- 動画を再生してから「この動画を取り込む」を押すと、ダウンロードタブへ進みます
+If step 1 fails, the app moves on by itself. "Parsed fine but zero formats" counts as
+a failure too, so a DRM-protected page does not stop the chain. When a later step is
+used, the app shows which URL it fell back to; when every step fails, it shows what it
+tried and why each attempt failed.
 
-Chrome 拡張機能も引き続き使えます。普段のブラウザでそのまま作業したい場合はそちらが便利です。
+Only two site-specific behaviours exist, both for things the generic path cannot solve:
+trimming a playlist URL down to the single video, and finding the real post URL on sites
+that play video inline in a timeline.
 
-## 対応サイトの考え方
+## Features
 
-**対応サイトの一覧は持ちません。** サイトごとの分岐を書くと、書いていないサイトで動かなくなるためです。代わりに、どのサイトでも同じ経路をたどります。
+- **Finds streams without a site list** — HLS, DASH and direct files, via network
+  observation rather than page scraping
+- **Built-in browser** with tabs, bookmarks, history, keyboard shortcuts and an ad
+  blocker, so sites needing a login or an age check work without an external browser
+- **Quality first** — no silent downgrades: HDR and high frame rates are honoured,
+  audio is never re-encoded, and the container falls back to MKV only when MP4 cannot
+  hold the codecs
+- **Optional post-processing** — compression-artifact removal and upscaling via FFmpeg,
+  plus Real-ESRGAN if you install it. A **10-second preview** lets you judge the result
+  before committing to a multi-hour encode
+- **Faster downloads** with aria2c when it is present
+- **Resumable queue** that survives a restart
+- **Clipboard watch** — copy a video URL anywhere and the app offers to fetch it
+- **Self-updating** — it pulls new source from this repository on launch
+- **Detection log** — when a site fails, export exactly what was seen and why each URL
+  was rejected
 
-拡張機能から動画を送ると、アプリは次の順に**自動で**試し、最初に成功したものを使います。
+## What it does not do
 
-1. **ページ URL をそのまま解析** — yt-dlp が対応している多数のサイトはここで完了します
-2. **検出された HLS / DASH マニフェスト** — yt-dlp が知らないサイトはここで拾えます。画質を選べます
-3. **検出された動画ファイルの直リンク** — 大きいものから順に
-4. **ノイズとして降格した URL** — 他に何も無かった場合の最後の手段
+- **No DRM circumvention.** Widevine, PlayReady and FairPlay content is out of scope.
+  Breaking technical protection measures is unlawful in many jurisdictions, including
+  under the DMCA in the US and the Copyright Act in Japan, and no such capability will
+  be added.
+- **No paywall bypass.** The app can use cookies from a session *you* are signed in to;
+  it will not obtain access you do not have.
+- **No mosaic or censorship removal.** Mosaics destroy information rather than hide it,
+  so there is nothing to restore; tools that claim otherwise generate new imagery.
 
-1 が失敗しても、2 以降へ黙って切り替わります。切り替わった場合は「どの URL を使ったか」がアプリに表示され、すべて失敗した場合は「何をどう試したか」が一覧で出ます。
+## Responsible use
 
-そのため、専用の対応が入っているサイトかどうかを気にする必要はありません。**動画を再生してから拡張アイコンを押す**、それだけです。
+This is a general-purpose downloader. You are responsible for respecting the terms of
+service of the sites you use it on, and the copyright law where you live. In Japan in
+particular, knowingly downloading infringing copies can itself be unlawful.
 
-### サイト固有の処理は最小限
+## Requirements
 
-`extension/site-hints.js` に入っているのは、汎用処理では原理的に解決できない2件だけです。
+- **Windows 10 or 11** (the app runs on macOS and Linux, but the launcher, the
+  installer path and the auto-start option are Windows-only)
+- **[Node.js](https://nodejs.org/) LTS** — needed because the app currently ships as
+  source rather than as an installer
+- yt-dlp and FFmpeg — **installed from inside the app**, no manual setup
 
-- **再生リスト付きの URL** — リスト全体ではなく、開いている1本を対象にする
-- **タイムライン上で再生するサイト** — ページ URL が `/home` のままで動画を指さないため、再生中の要素から投稿の個別 URL をたどる
+## Getting started
 
-これ以外は、トラッキング用クエリの除去のようにどのサイトにも効く処理か、広告・計測ドメインを一覧の下へ沈める処理だけです。降格であって除外ではないので、必要なら選べます。
+1. Download this repository (green **Code** button → **Download ZIP**) and extract it
+2. Run `Douga起動.bat`. The first launch fetches dependencies and takes a few minutes
+3. Open **設定 (Settings)** and press **自動インストール (Auto-install)** for both
+   **yt-dlp** and **FFmpeg**. Optionally install **aria2c** for faster downloads
+4. In the same tab, press **デスクトップにショートカットを作る** to get a shortcut that
+   launches without a console window
 
-## ダウンロードを速くする（aria2c）
+### Downloading
 
-yt-dlp 内蔵のダウンローダは、1 本の接続で順に取ります。**aria2c** を入れると、1 つの動画を複数の接続に分けて同時に取るため、回線に余裕があるほど速くなります。
+The quickest path depends on the site:
 
-設定 → 実行ファイル → **aria2c** → 自動インストール
-
-入れると自動で使われます（設定で切れます）。入っていなければ従来どおり動くので、必須ではありません。
-
-| | |
+| Situation | What to do |
 | --- | --- |
-| 接続数 | 16（`-x16 -s16 -k1M`） |
-| 対象 | HTTP/HTTPS で取得する動画・音声 |
-| 切り替え | 設定の「aria2c があれば使う」 |
+| yt-dlp already supports the site | Paste the URL in the **ダウンロード** tab, press 解析 |
+| The site needs a login or an age check | Open it in the **ブラウザ** tab, sign in once, then play |
+| The stream only appears during playback | Same — the app captures it and continues automatically |
 
-接続数を増やせば必ず速くなるわけではなく、配信側に拒否されることもあります。16 は実用上よく使われ、受け入れられやすい値です。
+Cookies from the built-in browser are reused for later downloads, so each site needs
+signing in only once.
 
-## 画質について
+### When a site does not work
 
-既定で最高画質を取りに行きます。設定タブで変えられます。
+Open **設定 → 検出ログを書き出す (Export detection log)**. It records every URL that was
+observed, whether it was used, and if not, why — too small, not a media response, a
+segment rather than a manifest, and so on. Cookies and their values are never included,
+and long URLs are truncated. That file is usually enough to tell what needs fixing.
 
-**画質の優先度**
-
-- **画質優先**（既定）— 解像度 → フレームレート → HDR（Dolby Vision 含む）→ 映像コーデック → 音声チャンネル数 → 音声コーデック → ビットレート の順で選びます
-- **互換性優先** — H.264 + AAC を選ばせます。古い再生環境やスマホへの転送向け。画質は落ちることがあります
-
-**解像度の上限** — 制限なし（既定）／4K／1440p／1080p／720p。上限内で最良のものが選ばれます。
-
-**出力コンテナ** — 既定は「mp4（収まらなければ mkv）」。AV1 や Opus のように mp4 に収まらないコーデックのときだけ mkv になり、**再エンコードは発生しません**。「常に mp4」を選ぶと、収まらない組み合わせで再エンコードが起きて画質が落ちることがあります。
-
-**音声のみ** — 既定は「元の音質のまま（再エンコードなし）」。mp3 などを選ぶと再エンコードされ、そのぶん劣化します。
-
-最高画質は多くのサイトで**映像単体トラック**としてのみ配信され、映像と音声が1本にまとまったファイルは低画質であることが多いため、映像単体＋音声単体を取得して ffmpeg で結合します（`bv*+ba`）。ffmpeg が未インストールだとこの結合ができず、低画質の単一ファイルに落ちます。
-
-## 高画質化（ダウンロード後の処理）
-
-**元動画に無い情報は復元できません。** ここでできるのは 2 種類です。
-
-**1. 劣化の除去（ffmpeg のみ・追加インストール不要）**
-
-配信時の圧縮で入ったブロックノイズ・バンディング（グラデーションの縞）・リンギングを取り除きます。元動画に含まれる「傷」を消す作業なので、素直に見た目が良くなります。設定タブで選べます。
-
-| プリセット | 内容 |
-| --- | --- |
-| 圧縮ノイズ除去（等倍） | `hqdn3d` + `deblock` + `gradfun`。解像度は変えず、圧縮の傷だけ取る |
-| 軽い先鋭化（等倍） | 軽いノイズ除去 + `unsharp` |
-| 2 倍アップスケール | ノイズ除去 → Lanczos で 2 倍 → 軽く先鋭化 |
-| アニメ向け | バンディング除去を強めた 2 倍。平坦部が広いアニメ向けの調整 |
-
-拡大は Lanczos で行いますが、これは**存在するピクセルを綺麗に補間するだけ**で、新しいディテールは生まれません。輪郭がぼやけにくくなる、という効果です。
-
-**2. ディテールの生成（Real-ESRGAN・任意インストール）**
-
-学習済みモデルが「ここにはこういう質感があったはず」と推測して描き足します。情報の復元ではなく生成ですが、見た目の解像感は確実に上がります。特にアニメで効果が大きく、実写では不自然になることがあります。
-
-全フレームを一時的に画像として書き出すため、**1080p 5 分程度で 20〜40GB の空き容量**と Vulkan 対応 GPU が必要です。実行ファイルのパスを設定タブで指定してください。
-
-**共通の注意**
-
-- どちらも再エンコードを伴うため、厳密には「無劣化」ではありません。既定の CRF 18 は知覚上ほぼ劣化しない設定です
-- 音声は再エンコードせずそのままコピーします
-- 元ファイルは消さず、`〜 [enhanced].mp4` / `〜 [upscaled].mp4` として別名で書き出します
-- 動画の長さによっては数十分〜数時間かかります。既定は無効です
-
-なお、**まず元動画を最高画質で取ることのほうが効きます**。後処理で取り戻せる量より、720p ではなく 1080p を取るほうが差が大きいので、上の「画質について」を先に確認してください。
-
-### 元ファイルを残すかどうか
-
-ffmpeg は入力ファイルに上書きできない（読みながら同じファイルに書くと壊れる）ため、高画質化の結果は必ず別名で書き出されます。そのうえで、元のファイルを残すかは選べます。
-
-| 設定 | 保存先の使用量 | やり直し |
-| --- | --- | --- |
-| 残す（既定） | およそ倍 | 元ファイルから何度でも |
-| 残さない | 1 本分 | 取り直しが必要 |
-
-2 倍アップスケールでは容量が倍以上になります。効果があるかは **10秒お試し** で先に判断できるので、納得したうえで「残さない」にすれば無駄がありません。
-
-設定 → ダウンロード後の高画質化 のチェックで切り替えます。失敗したときは元ファイルが唯一の成果物になるので、成功したときだけ消します。
-
-### 効果があるか先に試す
-
-高画質化は動画の長さによっては数十分〜数時間かかります。待ってから「変わらなかった」では無駄なので、キューの完了済みジョブにある **10秒お試し** を押してください。
-
-真ん中あたりの 10 秒だけを処理し、同じフォルダに 2 本書き出します。
+## How it works
 
 ```
-動画名 [お試し-元].mkv        ← 今あるもの（作り直していません）
-動画名 [お試し-処理後].mkv    ← 設定した高画質化をかけたもの
+┌─────────────────────┐   POST /capture    ┌──────────────────────┐
+│  Chrome extension   │ ─────────────────▶ │  Douga desktop app   │
+│  (optional)         │  127.0.0.1:47615   │  yt-dlp + FFmpeg     │
+│  observes requests  │ ◀───────────────── │  parse / convert     │
+└─────────────────────┘   formats, progress└──────────────────────┘
+          │                                           ▲
+          └───────────── same detection rules ────────┘
+                         (app/src/shared/detect.js)
 ```
 
-並べて 1 本にはしていません。2 倍のプリセットだと大きさが揃わず、縮めて並べると肝心の解像感が分からなくなるためです。全画面で切り替えて見比べてください。
+The desktop app embeds a Chromium browser of its own, so it can watch network requests,
+hold cookies and read page metadata without the extension. The extension exists for
+people who would rather stay in their normal browser; both paths feed the same engine.
 
-**効果が出やすいのは、元が荒い動画です。** 圧縮ノイズやバンディングを消す処理なので、消すべき粗が無い高画質な元動画では、ほとんど変わらないか、わずかに眠い絵になることもあります。
+The local bridge listens on `127.0.0.1` only, accepts pairing requests exclusively from
+`chrome-extension://` origins, requires the user to approve each extension in a native
+dialog, and demands a token on every other endpoint.
 
-### ログインが要るサイト・年齢確認があるサイト
-
-アプリ内ブラウザで一度そのサイトを開いて、年齢確認やログインを通してください。その印（Cookie）はアプリ内ブラウザに残り、**次からは URL を貼るだけで取得できます。**
-
-解析に失敗すると「このページをアプリ内ブラウザで開く」ボタンが出るので、そこから開くのが早道です。
-
-| 経路 | Cookie |
-| --- | --- |
-| ブラウザタブの「この動画を取り込む」 | アプリ内ブラウザの分を使う |
-| ダウンロードタブに URL を貼る | 同上（自動で付けます） |
-| Chrome 拡張機能から送る | 設定「拡張機能からの Cookie を受け取る」に従う |
-
-アプリ内ブラウザの Cookie は自分でこのアプリの中で入れたものなので、受け取りの設定に関係なく使われます。ログイン状態は専用の区画に保存され、普段使いのブラウザとは分かれています。
-
-### うまくいかないとき
-
-1. ログインしないと見られない動画なら、拡張機能の **Cookie を一緒に送る** を有効にする（既定はオフ）
-2. `yt-dlp` を最新版に更新する（設定タブの「自動インストール」で入れ替わります）。サイト側の仕様変更は yt-dlp 本体の更新で直ることがほとんどです
-3. それでも直らない場合、設定タブの **追加の yt-dlp オプション** に回避オプションを入れる。アプリを更新せずに対処できます
-
-#### 検出ログ
-
-それでも取れないサイトがあったら、設定タブの **検出ログを書き出す** を使ってください。
-
-アプリが「どの URL を見つけて、どれをなぜ使わなかったか」を 1 つのテキストファイルに出します。これがあると、画面のエラー文だけでは分からない原因（判定の閾値で落ちていた、配信 URL を取りこぼしていた、など）を特定できます。
-
-```
-================ 3. アプリ内ブラウザが観測した通信 ================
-観測 5 件（採用 1 / 不採用 4）
-
--- 採用 --
-[06:29:03] https://site.example/hls/2572/tok
-  種類=xhr  Content-Type=application/vnd.apple.mpegurl  大きさ=980 B
-  → hls: 採用
-
--- 不採用（理由ごとにまとめ）--
-
-■ 小さすぎる（6.6 KB < 50.0 KB）（4 件）
-  https://www.youtube.com/s/search/audio/no_input0.mp3
-    種類=media  Content-Type=audio/mpeg  大きさ=6.6 KB
-```
-
-書き出す内容:
-
-- **Cookie とその値は含まれません**（名前も値も記録していません）
-- 長い URL は 300 文字で切ります。署名トークンが丸ごと残らないようにするためです
-- CSS・画像など動画と無関係な通信は、1 件ずつではなく件数だけ記録します
-
-使い方は、取れなかったページで一度再生 → 取り込みを試す → 設定タブで書き出す、の順です。**内容を見る** でその場で確認もできます。
-
-## できないこと
-
-- **DRM 保護された動画（Widevine / PlayReady / FairPlay）は対象外です。** 主要なサブスクリプション配信サービスがこれに当たります。技術的保護手段の回避は日本の著作権法でも米国 DMCA でも違法とされるため、回避機能を実装する予定はありません。DRM ページを送った場合は「再生できる形式が見つかりませんでした」として次の候補へ進み、それも無ければエラーになります。
-- 利用は各サイトの利用規約と、お住まいの地域の著作権法の範囲内で行ってください。日本国内では、権利者に無断でアップロードされた動画と知りながらダウンロードする行為は違法となる場合があります。自己責任でご利用ください。
-
-## セットアップ
-
-### 1. デスクトップアプリ
-
-**`Douga起動.bat` をダブルクリックするだけです。** 初回だけ依存パッケージの取得が走るので数分かかります。Node.js が入っていない場合はその旨を表示します。
-
-コマンドから起動する場合:
+## Development
 
 ```bash
 cd app
 npm install
-npm start
+npm start          # run the app
+npm test           # 916 unit tests, no dependencies required
+npm run lint       # static checks
+npm run test:integration   # real yt-dlp and FFmpeg, needs both installed
 ```
 
-初回起動時、アプリが `yt-dlp` と `ffmpeg` を検出します。見つからない場合は「設定」タブの **自動インストール** ボタンで取得できます（Windows）。任意のパスを手動指定することも可能です。
+Unit tests replace Electron and the external binaries, so they run on plain Node with
+no network. The integration suite is the opposite: it generates media with FFmpeg,
+serves it over localhost and drives the real pipeline end to end. It exists because
+several past bugs were invisible to the unit tests — arguments that looked right but
+were not accepted by the real tools.
 
-**スタートメニューに登録したい場合**は、インストーラをビルドします。
+## Third-party tools
 
-```bash
-cd app
-npm run dist
-```
+Downloaded at runtime rather than bundled, so their licences apply to those downloads
+rather than to this repository:
 
-`app/dist/` に生成されるインストーラを実行すると、通常の Windows アプリとしてスタートメニューとデスクトップにアイコンが並び、コマンドプロンプトの黒い画面も出なくなります。
-
-アイコンを作り直す場合は `npm run icons`（`tools/generate-icons.js`）を実行してください。拡張機能用の PNG とアプリ用の `.ico` を、画像ライブラリなしで生成します。
-
-### 2. Chrome 拡張機能
-
-> **拡張機能を読み込み直したときは、見ていたページも再読み込みしてください。**
-> Chrome の仕組み上、既に開いているタブには content script が入り直りません。
-> 起動時に自分で入れ直すようにしてありますが、ページ側の通信を覗く仕掛けは
-> 差し込んだ時点より後の通信しか見られないため、既に再生中のページでは
-> 読み込み直したほうが確実です。
-
-
-1. Chrome で `chrome://extensions` を開く
-2. 右上の **デベロッパーモード** を ON
-3. **パッケージ化されていない拡張機能を読み込む** で `extension/` フォルダを選択
-4. デスクトップアプリを起動した状態で拡張のポップアップを開き、**アプリと接続** をクリック
-5. アプリ側に許可ダイアログが出るので **許可** を押す（ペアリング完了、以降は自動接続）
-
-## 黒いコンソール窓を出さずに起動する
-
-> **フォルダ名に空白を含む場合の注意**
-> Windows は引用符で囲まれていない引数を空白で分割します。自動起動の登録はこちらで引用符を付けているので問題ありませんが、
-> 手で作ったショートカットでは「作業フォルダー」と「リンク先」の引数を自分で `"` で囲む必要があります。
->
-> ショートカットから開いて `Unable to find Electron app at ...` と出る場合、そのショートカットが古い場所を指しています。
-> `Douga起動.bat` から開き直し、設定 → 起動 → 「デスクトップにショートカットを作る」で作り直してください。
-> フォルダの直下にも `package.json` を置いてあるので、フォルダそのものを指すショートカットでも起動できます。
-
-
-`Douga起動.bat` は `npm` 経由で起動するため、アプリを使っている間ずっと黒いコンソール窓が残ります。
-
-アプリの **設定 → 起動 → デスクトップにショートカットを作る** を一度押してください。Electron 本体を直接呼ぶショートカットがデスクトップにできます。次からはそれを開けば窓は出ません。
-
-> バッチファイルのほうは残してあります。初回の準備や、依存パッケージが変わったあとの入れ直しはこちらが担当します。うまく起動しないときの原因確認にも使えます。
-
-### バッチファイルを編集するときの注意
-
-`Douga起動.bat` は **ASCII 文字だけで書いてください。** 日本語のメッセージは `messages/*.txt` に置き、`type` で表示します。
-
-cmd.exe はバッチファイルを「システムの OEM コードページ」で読みます。先頭に `chcp 65001` を書いても、ファイル自体の読み取りには効きません。UTF-8 の日本語を直接書くと 2 バイト目以降で解析がずれて、コメントの途中からコマンドとして実行されることがあります。
-
-```
-'◆先に取得を試みる。' is not recognized as an internal or external command
-```
-
-`type` で表示する内容は cmd が解釈しないので、この問題が起きません。この決まりは `app/test/launcher.test.js` で固定してあります。
-
-## コピーした URL を拾う
-
-動画のページで URL をコピーすると、アプリが気づいて知らせます。「解析する」を押せばそのまま解析へ進みます。
-
-- **勝手に解析しません。** 動画と関係ない URL を複写することもあるため、押されたときだけ動きます
-- **中身はどこにも残しません。** 検出ログにも書きません
-- `http(s)://` で始まるものだけを見ます。空白を含むもの、複数行、`file:` などは中身を見ずに捨てます
-- 設定 → 起動 の「コピーした動画の URL を知らせる」で止められます
-
-## ブラウザからのファイル保存
-
-アプリ内ブラウザでファイルのリンクを押すと、保存先の設定と同じ場所に落とします（以前は押しても何も起きませんでした）。同じ名前があれば `名前 (1).mp4` のように番号を足すので、既存のファイルは消えません。進み具合はブラウザタブの上に出ます。
-
-## ブラウザとしての操作
-
-### 広告ブロック
-
-アプリ内ブラウザで広告・計測を止めます（既定で有効、設定 → 起動 で切れます）。アプリ自身の画面には影響しません。
-
-| 止めるもの | |
-| --- | --- |
-| 広告・計測の配信元 | 既知の配信元のみ |
-| 広告の置き場 | `/adserver/`、`/vast/`、`/popunder/` など |
-| script が勝手に開く窓 | ポップアンダー広告 |
-
-**リンクを自分で押して開く新しいタブは止めません。** 中クリックや Ctrl+クリックは通り、ページの script が `window.open` で勝手に開くものだけを止めます。
-
-止める対象は**広告だと分かっている配信元だけ**です。汎用の CDN を巻き込むと動画まで再生できなくなるため、迷うものは通します。外部のフィルタ一覧は同梱していません（配布条件が付いて回り、更新が止まれば古い一覧を抱えることになるため）。足りない分は設定の「追加で止める配信元」に 1 行 1 件で書けます。
-
-### 検索エンジン
-
-アドレス欄に URL 以外を入れると検索になります。既定は Google で、設定 → 起動 から変更できます（Google / DuckDuckGo / Bing、または `%s` を使った任意の URL）。
-
-URL と検索語の見分け方:
-
-| 入力 | 扱い |
-| --- | --- |
-| `example.com` | URL（`https://` を補う） |
-| `localhost:3000` | URL |
-| `youtube` | 検索（ドットが無い） |
-| `example.com の使い方` | 検索（空白がある） |
-
-
-アプリ内ブラウザは、動画を見つけるためだけでなく普通のブラウザとしても使えます。ログイン状態は専用の区画に保存され、普段使いのブラウザとは分かれています。
-
-| 操作 | キー |
-| --- | --- |
-| 新しいタブ | `Ctrl+T` |
-| タブを閉じる | `Ctrl+W` |
-| アドレス欄へ | `Ctrl+L` |
-| 再読み込み | `Ctrl+R` / `F5` |
-| ブックマーク | `Ctrl+D` |
-| 履歴 | `Ctrl+H` |
-| 次 / 前のタブ | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
-| 1〜9 番目のタブ | `Ctrl+1` 〜 `Ctrl+9` |
-| 戻る / 進む | `Alt+←` / `Alt+→` |
-
-ページの中にフォーカスがあるとキーは画面側に届かないため、主処理側でも同じ判定を行っています（`app/src/shared/shortcuts.js` に一つだけ置き、両方から使っています）。
-
-リンクが「新しいタブで開く」ものだった場合、既定のブラウザではなくアプリ内の新しいタブで開きます。外部ブラウザへ投げるとログイン状態も検出も引き継げないためです。
-
-履歴とブックマークは `userData` に保存されるので、更新でソースを入れ替えても消えません。履歴は 2000 件を超えると古いものから捨てます。
-
-## 保存するときの名前
-
-解析結果のタイトルは、キューに追加する前に打ち直せます。打ち直した名前はそのままファイル名になります（Windows で使えない文字は置き換えます）。
-
-## インストーラを作る場合の注意
-
-`npm run dist`（`app/` で実行、Windows のみ）で `.exe` インストーラを作れます。Node.js も `Douga起動.bat` も不要になり、スタートメニューとアンインストールにも載ります。
-
-ただし **パッケージ化するとアプリ内の更新機能が使えなくなります。**
-
-パッケージ化すると、ソースは `app.asar` という読み取り専用の書庫に収まります。アプリ内更新はソースのファイルを入れ替える仕組みなので、書庫の中身は書き換えられません。「更新を確認」「パッチ置き場」「過去の版」はいずれも動かなくなります。
-
-| | 今の形（ソースのまま） | インストーラ |
+| Tool | Licence | Role |
 | --- | --- | --- |
-| Node.js | 必要 | 不要 |
-| 起動 | ショートカット | スタートメニュー |
-| 更新 | 起動するだけで最新 | **手動で入れ直し** |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | Site parsing and downloading |
+| [FFmpeg](https://ffmpeg.org/) | GPL / LGPL | Muxing, conversion, post-processing |
+| [aria2](https://aria2.github.io/) | GPL-2.0 | Optional parallel downloading |
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | BSD-3-Clause | Optional upscaling |
 
-両立させるには electron-updater と GitHub Releases を使う作りに変える必要があり、更新のたびに Windows 上でビルドして公開する手間が増えます。
+## Licence
 
-**自分だけで使うなら、今の形のほうが手間は少ないです。** 他の人へ配る段になったら検討してください。
-
-## 更新
-
-**初回だけ GitHub からダウンロードすれば、あとはアプリの中で更新できます。**
-
-設定タブの一番上に「更新」があります。
-
-1. **更新を確認** を押す
-2. 更新があれば、変わるファイルの一覧が出る
-3. **更新する** を押す
-4. **再起動して反映** を押す
-
-既定では起動から数秒後に自動で確認します（設定タブのチェックで切れます）。繋がらないときは黙って諦めるので、オフラインでも邪魔になりません。
-
-### 待ち時間（GitHub の回数制限）が出たら
-
-未ログインの GitHub API は **1 時間あたり 60 回**までです。これを使い切ると、更新の確認ごと止まります。
-
-通常の使い方で当たらないよう、次の対策を入れてあります。
-
-| 対策 | 効果 |
-| --- | --- |
-| 条件付きリクエスト（ETag） | 変わっていなければ `304` が返る。**304 は回数に数えられない** |
-| 判定結果の保存 | 同じ版を二度調べ直さない |
-| 自動確認の間隔 | 起動のたびではなく、最短 6 時間おき |
-| 制限中の自動確認を停止 | 回復時刻まで問い合わせない（手動は通す） |
-
-それでも当たった場合は、回復までの時間が画面に出ます。待てない場合は、設定の「GitHub アクセストークン」を入れると上限が大きく上がります（公開リポジトリでも有効です）。
-
-### リポジトリが非公開の場合
-
-GitHub の API は、非公開リポジトリに未認証でアクセスすると **403 ではなく 404** を返します。そのため更新の確認が「取得に失敗しました (HTTP 404)」で止まります。
-
-どちらかを選んでください。
-
-1. **リポジトリを公開にする**（おすすめ）— 設定は不要になります
-2. **アクセストークンを入れる** — 設定 → 更新 → 「GitHub アクセストークン」に、`Contents: Read` だけを許可した Personal access token を貼り付けます
-
-トークンは設定ファイルにそのまま保存されるので、権限は最小限にしてください。リダイレクト先が GitHub 以外だった場合は送信しません（`api.github.com` と `codeload.github.com` のみ）。
-
-### GitHub を使わない更新（パッチ置き場）
-
-フォルダに更新ファイルを置くだけでも更新できます。GitHub の公開設定やトークンが要りません。
-
-設定 → **パッチ置き場** → 「フォルダを選ぶ」で置き場を指定します。構成は次のとおりです。
-
-```
-パッチ置き場/
-  20261118-01/
-    patch.json                  ← 任意
-    app/src/main/engine.js      ← 変わったファイルだけでよい
-  20261118-02/
-    app/src/shared/detect.js
-```
-
-`patch.json` は省略できます。書く場合は次の形です。
-
-```json
-{
-  "note": "検出の取りこぼしを修正",
-  "remove": ["app/src/main/古いファイル.js"]
-}
-```
-
-アプリが「確認」でフォルダを読み、未適用のものに「当てる」ボタンを出します。一度当てたものは記録されるので、二度当たりません。
-
-**パッチに入っていないファイルは消えません。** パッチは差分なので、「入っていない = 削除」とは扱いません。消したいファイルは `remove` に明記してください。`remove` に `../` や保護対象（`app/bin`、`node_modules`）を書いても無視します。
-
-### 過去の版と巻き戻し
-
-更新・パッチ適用・巻き戻しの前に、そのときの状態を `versions/` に自動で取っておきます。
-
-設定 → **過去の版** に一覧が出るので、「この版に戻す」で戻せます。戻す操作の前にも控えを取るので、戻したこと自体をやり直せます。
-
-残す世代数は同じ画面で変えられます（既定 3）。超えた分は古いものから自動で消えます。
-
-控えの対象外:
-
-- `app/node_modules`（容量が大きく、戻すとかえって壊れる）
-- `app/bin`（ダウンロード済みの yt-dlp / ffmpeg）
-- `versions` 自体
-
-### 消えないもの
-
-ソースを丸ごと入れ替えますが、次は残ります。
-
-- 設定（保存先・画質・ポートなど）とダウンロード履歴 — `userData` フォルダにあるため
-- ダウンロード済みの `yt-dlp` / `ffmpeg` — `app/bin` にあり、更新対象から除外しているため
-- アプリ内ブラウザのログイン状態
-
-### 依存パッケージが変わったとき
-
-まれに Electron などの更新が必要になります。その場合は画面にそう出るので、一度アプリを閉じて **Douga起動.bat** から開き直してください。ランチャーが自動で入れ直します。
-
-## 使い方
-
-**ページ上の動画を保存する**
-
-動画のあるページで拡張アイコンをクリック → 検出された動画が一覧表示 → 「アプリに送る」。アプリ側で画質を選んでダウンロード。
-
-ページ全体を yt-dlp に解析させたい場合（YouTube など、個別ストリームより確実）は「このページをアプリで開く」を使います。
-
-**URL から保存する**
-
-アプリの入力欄に URL を貼って「解析」→ 画質を選んで「ダウンロード」。
-
-## 仕組み
-
-### 拡張機能側
-
-- `chrome.webRequest` でタブごとのネットワークを監視し、動画/マニフェストらしい URL を収集
-- content script が `<video>` / `<source>` の `src`・`currentSrc` を走査し、`MutationObserver` で追跡
-- `blob:` URL（MediaSource 経由）は直接ダウンロードできないため、元になったマニフェスト URL を候補として提示
-- 送信時に `Referer` / `User-Agent`、必要なら Cookie を同梱（アプリ側で yt-dlp に渡す）
-- `Content-Type` や拡張子があてにならないサイトでも拾えるよう、Chrome が `<video>` / `<audio>` のリクエストに付ける `type: 'media'` を主要な判定材料にしている
-- `net-hook.js` がページ側の `fetch` / `XMLHttpRequest` を観測し、JSON レスポンスに含まれる動画 URL を拾う。MV3 の `webRequest` はレスポンス本文を読めないため、配信情報を先に API から受け取る作りのサイトでは、これが無いと再生を始めるまで候補が出ない。ページの動作を壊さないよう、本文はクローンして読み、例外は全て握りつぶして常に元の結果をそのまま返す
-- `site-hints.js` は URL の整形とノイズの降格のみを担当。「このサイトは対応/非対応」という判定は持たない（対応可否はアプリが実際に試して決める）
-
-### アプリ側
-
-- `bridge.js` が `127.0.0.1:47615` で待ち受け。`chrome-extension://` 由来のリクエストのみペアリングを受け付け、以降はトークン必須
-- `engine.js` が yt-dlp をラップ。`-J` でフォーマット一覧を取得、`--progress-template` で進捗をパース
-- `engine.probeChain()` が上記のフォールバックを担う。「解析は通ったが形式が0件」も失敗とみなして次の候補へ進む
-- `queue.js` が同時実行数を制御しながらジョブを実行。ジョブは `jobs.json` に書き出され、再起動後も一覧が残る。ただし起動と同時にダウンロードが走り出すのは驚きが大きいので自動再開はせず、「中断」として並べて明示的な操作を待つ
-- 後処理の失敗はダウンロードの失敗と区別する。動画は保存済みなので、警告として出したうえで元ファイルへ辿れるようにする
-
-## テスト
-
-```bash
-cd app
-npm test
-```
-
-Electron を起動せずに Node だけで動きます。yt-dlp はスタブ（`test/fixtures/`）に差し替えるため、外部ネットワークもバイナリも不要です。
-
-| スイート | 内容 |
-| --- | --- |
-| `engine` | フォーマット解析、`-f` セレクタの組み立て、進捗パース、Cookie の Netscape 変換 |
-| `quality` | `-S` の優先順位、解像度上限、コンテナのフォールバック、音声の非再エンコード、形式一覧の並び |
-| `title` | URL 由来のタイトルの判定、ページ側メタ情報での補完、出力ファイル名への反映 |
-| `postprocess` | フィルタチェーンの組み立て、ffmpeg 引数、出力ファイル名、進捗パース |
-| `site-hints` | URL 正規化、タイムライン再生時の対象特定、ノイズ判定、解析順の決定 |
-| `fallback` | 未対応サイト・DRM ページ・ログイン要求のそれぞれで、正しく次の候補へ切り替わるか |
-| `manifest-order` | 複数のマニフェストがあるとき、画質を選べる master を variant より先に試すか |
-| `bridge` | ペアリング認可、トークン検証、CORS、Cookie の受け渡し |
-| `queue` | 同時実行数、キャンセル、再試行 |
-| `detect` | 動画かどうかの判定、セグメントの除外、ノイズの降格（アプリ内ブラウザと拡張機能で共通） |
-| `persistence` | ジョブの保存と復元、中断扱いへの変換、まとめて再開、履歴の上限、壊れたファイルの扱い |
-
-拡張機能の `site-hints.js` は DOM に依存しないため、同じランナーから検証しています。
-
-## ライセンス
-
-MIT（`yt-dlp` と `ffmpeg` は同梱せず、実行時に取得・参照します。各々のライセンスに従ってください）
+MIT — see [LICENSE](LICENSE).
