@@ -1,0 +1,28 @@
+# テストと静的検査を自動で走らせる。
+#
+# このアプリは Electron と外部の実行ファイル（yt-dlp / ffmpeg）に依存するが、
+# テストはそれらを差し替えてあるので、依存を一つも取得せずに走る。
+# そのぶん CI は速く、途中で壊れにくい。
+name: CI
+
+on:
+  push:
+    branches: [main, v1]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 静的検査
+        run: npx --yes eslint@9 .
+
+      - name: テスト
+        run: node test/run.js
+        working-directory: app

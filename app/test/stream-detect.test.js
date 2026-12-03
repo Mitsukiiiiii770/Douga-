@@ -8,7 +8,6 @@
  * 拡張機能側の判定ロジックをここで固めておく。
  */
 
-const path = require('path');
 const { group, check, done } = require('./helper');
 
 const engine = require('../src/main/engine');

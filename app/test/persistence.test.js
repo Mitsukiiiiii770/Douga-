@@ -37,7 +37,7 @@ function makeQueue(file) {
   const first = makeQueue(file);
   // 走らせたくないので、pump を無効化して状態だけ作る
   first.pump = () => {};
-  const a = first.add({ url: 'https://example.com/1', title: '動画1' });
+  first.add({ url: 'https://example.com/1', title: '動画1' });
   first.add({ url: 'https://example.com/2', title: '動画2' });
   first.saveNow();
 
