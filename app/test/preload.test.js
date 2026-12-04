@@ -110,5 +110,36 @@ const api = exposedApi(preload);
     absent.length ? `無い id: ${absent.join(', ')}` : ''
   );
 
+  group('hidden で本当に消えるか');
+  /*
+   * ブラウザ既定の [hidden] { display: none } は、CSS 側が display を
+   * 指定した時点で負ける。そのため display: flex を当てた帯は
+   * hidden にしても画面に残り、「閉じるボタンが効かない」という形で出る。
+   * 実際にコピー通知の帯でこれが起きた。全体で 1 回押さえる。
+   */
+  // 覚書の中にも同じ字面が出るので、先に落としてから探す
+  const css = fs
+    .readFileSync(path.join(SRC, 'renderer', 'style.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const guard = css.match(/(^|[,}\s])\[hidden\]\s*\{[^}]*\}/);
+  check('hidden を全体で打ち消している', !!guard, '無いと display 指定のある帯が閉じない');
+  check(
+    'ブラウザ既定より強く指定している',
+    !!guard && /display:\s*none\s*!important/.test(guard[0]),
+    guard ? guard[0] : ''
+  );
+
+  // hidden で出し入れする要素が、個別の display 指定に負けていないか
+  const toggled = new Set(
+    [...renderer.matchAll(/\$\('([^']+)'\)\.hidden\s*=/g)].map((m) => m[1])
+  );
+  check('hidden で出し入れする要素がある', toggled.size > 0, [...toggled].join(', '));
+  const unknown = [...toggled].filter((id) => !ids.has(id));
+  check(
+    '出し入れする要素が全て画面にある',
+    unknown.length === 0,
+    unknown.length ? `無い id: ${unknown.join(', ')}` : ''
+  );
+
   done('preload');
 })();

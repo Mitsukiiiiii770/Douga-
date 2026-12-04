@@ -17,6 +17,19 @@
   box-sizing: border-box;
 }
 
+/*
+ * hidden 属性を必ず効かせる。
+ *
+ * ブラウザ既定の [hidden] { display: none } は、この CSS が display を
+ * 指定した時点で負ける（作者の指定は既定より強い）。そのため
+ * display: flex を当てた帯は、JavaScript で hidden にしても消えず、
+ * 「閉じるボタンが効かない」という形で表に出る。
+ * 1 か所で押さえておかないと、帯を足すたびに同じ不具合が入る。
+ */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: "Yu Gothic UI", "Meiryo", "Hiragino Sans", system-ui, sans-serif;
@@ -675,9 +688,6 @@ input[type="number"] {
 #browse-host webview {
   width: 100%;
   height: 100%;
-}
-#browse-host webview[hidden] {
-  display: none;
 }
 
 /* 保存名の入力欄。見出しのように見せつつ打ち直せる */
