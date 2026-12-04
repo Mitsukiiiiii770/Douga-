@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('douga', {
     bookmarks: () => ipcRenderer.invoke('browse:bookmarks'),
     bookmarkToggle: (info) => ipcRenderer.invoke('browse:bookmarkToggle', info),
     bookmarkRemove: (url) => ipcRenderer.invoke('browse:bookmarkRemove', url),
+    bookmarkMove: (info) => ipcRenderer.invoke('browse:bookmarkMove', info),
     isBookmarked: (url) => ipcRenderer.invoke('browse:isBookmarked', url),
     onOpenTab: listen('browse:open-tab'),
     onShortcut: listen('browse:shortcut'),

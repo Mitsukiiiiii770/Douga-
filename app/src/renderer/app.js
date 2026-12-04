@@ -1409,8 +1409,13 @@ async function renderBrowsePanel() {
     return;
   }
 
-  for (const entry of entries) {
+  entries.forEach((entry, index) => {
     const item = document.createElement('li');
+    // ブックマークは並び順そのものが利用者の付けた意味なので動かせる。
+    // 履歴は時刻の順で、動かしても意味を成さない
+    if (panelMode === 'bookmarks') {
+      wireDrag(item, index, (from, to) => moveBookmarkTo(entries, from, to));
+    }
 
     const box = document.createElement('div');
     box.appendChild(textNode('strong', entry.title || entry.url, 'entry-title'));
@@ -1421,7 +1426,7 @@ async function renderBrowsePanel() {
     });
     item.appendChild(box);
 
-    const remove = textNode('button', '×', 'ghost');
+    const remove = textNode('button', '×', 'ghost entry-remove');
     remove.title = panelMode === 'history' ? '履歴から消す' : 'ブックマークから外す';
     remove.addEventListener('click', async (event) => {
       event.stopPropagation();
@@ -1435,7 +1440,56 @@ async function renderBrowsePanel() {
     item.appendChild(remove);
 
     list.appendChild(item);
-  }
+  });
+}
+
+/* ---------------- 並べ替え ---------------- */
+
+/**
+ * ドラッグで並べ替えられるようにする。
+ *
+ * 位置ではなく「どれを」「どこへ」で主処理に渡す。一覧を出してから
+ * 放すまでの間に中身が変わっていると、位置で指した先は別のものになる。
+ *
+ * @param {Element} element 動かす要素
+ * @param {number} index 今の位置
+ * @param {(from: number, to: number) => Promise<void>} onMove
+ */
+function wireDrag(element, index, onMove) {
+  element.draggable = true;
+
+  element.addEventListener('dragstart', (event) => {
+    event.dataTransfer.effectAllowed = 'move';
+    // 文字を入れないとドラッグが始まらない環境がある
+    event.dataTransfer.setData('text/plain', String(index));
+    element.classList.add('is-dragging');
+  });
+  element.addEventListener('dragend', () => element.classList.remove('is-dragging'));
+
+  element.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    element.classList.add('drop-target');
+  });
+  element.addEventListener('dragleave', () => element.classList.remove('drop-target'));
+
+  element.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    element.classList.remove('drop-target');
+    const from = Number(event.dataTransfer.getData('text/plain'));
+    if (!Number.isInteger(from) || from === index) return;
+    await onMove(from, index);
+  });
+}
+
+/** 並べ替えてから、出ている所を全部描き直す */
+async function moveBookmarkTo(marks, from, to) {
+  const moved = marks[from];
+  if (!moved) return;
+  await api.browse.bookmarkMove({ url: moved.url, toIndex: to });
+  await renderBookmarkBar();
+  if (panelMode === 'bookmarks') await renderBrowsePanel();
 }
 
 /* ---------------- ブックマークバー ---------------- */
@@ -1461,10 +1515,11 @@ async function renderBookmarkBar() {
     bar.hidden = true;
     return;
   }
-  for (const mark of marks) {
+  marks.forEach((mark, index) => {
     const title = mark.title || mark.url;
     const item = textNode('button', title.length > 22 ? `${title.slice(0, 21)}…` : title, 'bookmark-chip');
-    item.title = `${title}\n${mark.url}`;
+    item.title = `${title}\n${mark.url}\n（ドラッグで並べ替え）`;
+    wireDrag(item, index, (from, to) => moveBookmarkTo(marks, from, to));
     const open = (event) => {
       if (event.ctrlKey || event.metaKey || event.button === 1) createTab({ url: mark.url });
       else navigateBrowse(mark.url);
@@ -1478,7 +1533,7 @@ async function renderBookmarkBar() {
       }
     });
     bar.appendChild(item);
-  }
+  });
   bar.hidden = false;
 }
 

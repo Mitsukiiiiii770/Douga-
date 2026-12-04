@@ -150,6 +150,24 @@ function freshStore() {
   check('空でも落ちない', shortcuts.shortcutFor({}) === null);
   check('null でも落ちない', shortcuts.shortcutFor(null) === null);
 
+  group('ブックマークの並べ替え');
+  freshStore();
+  for (const url of ['https://1.example/', 'https://2.example/', 'https://3.example/']) {
+    store.addBookmark({ url, title: url });
+  }
+  // addBookmark は先頭に積むので 3,2,1 の順
+  check('入れた順の逆に並ぶ', store.bookmarks().map((b) => b.url[8]).join('') === '321');
+  check('末尾へ動かせる', store.moveBookmark({ url: 'https://3.example/', toIndex: 2 }) === true);
+  check('並びが変わる', store.bookmarks().map((b) => b.url[8]).join('') === '213');
+  check('先頭へ戻せる', store.moveBookmark({ url: 'https://3.example/', toIndex: 0 }) === true);
+  check('元に戻る', store.bookmarks().map((b) => b.url[8]).join('') === '321');
+  check('同じ位置へは動かさない', store.moveBookmark({ url: 'https://3.example/', toIndex: 0 }) === false);
+  check('範囲外は端で止める', store.moveBookmark({ url: 'https://3.example/', toIndex: 99 }) === true);
+  check('端に収まる', store.bookmarks().map((b) => b.url[8]).join('') === '213');
+  check('無い URL は動かさない', store.moveBookmark({ url: 'https://none.example/', toIndex: 0 }) === false);
+  check('数でない指定は動かさない', store.moveBookmark({ url: 'https://2.example/', toIndex: 'あ' }) === false);
+  check('件数は変わらない', store.bookmarks().length === 3);
+
   group('履歴を 1 件だけ消す');
   freshStore();
   store.addHistory({ url: 'https://a.example/x', title: '1 回目' });

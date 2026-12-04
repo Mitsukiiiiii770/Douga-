@@ -264,6 +264,27 @@ function removeBookmark(url) {
   return before !== store.bookmarks.length;
 }
 
+/**
+ * 並べ替える。
+ *
+ * 位置ではなく URL で指す。一覧を出してから動かすまでの間に中身が
+ * 変わっていると、位置で指した先は別のものになっている。
+ *
+ * @param {{url: string, toIndex: number}} info
+ * @returns 動かせたか
+ */
+function moveBookmark({ url, toIndex } = {}) {
+  const store = load();
+  const from = store.bookmarks.findIndex((item) => item.url === url);
+  if (from < 0) return false;
+  const to = Math.max(0, Math.min(Number(toIndex), store.bookmarks.length - 1));
+  if (!Number.isFinite(to) || to === from) return false;
+  const [moved] = store.bookmarks.splice(from, 1);
+  store.bookmarks.splice(to, 0, moved);
+  saveNow();
+  return true;
+}
+
 /** 開いているページを登録・解除する。@returns 登録後の状態 */
 function toggleBookmark({ url, title = '' } = {}) {
   if (skip(url)) return false;
@@ -288,6 +309,7 @@ module.exports = {
   isBookmarked,
   addBookmark,
   removeBookmark,
+  moveBookmark,
   toggleBookmark,
   saveNow,
   useFile,

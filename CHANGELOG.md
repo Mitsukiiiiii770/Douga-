@@ -7,7 +7,8 @@ anything not yet tagged lives under Unreleased.
 
 ### Added
 
-- Bookmarks bar under the address field, toggled with Ctrl+Shift+B
+- Bookmarks bar under the address field, toggled from settings or with Ctrl+Shift+B;
+  bookmarks reorder by drag in both the bar and the list
 - Optional session restore: reopen the previous tabs on the next launch, back at the
   scroll offset and video playback position they were left at (off by default)
 - History entries are now removed one at a time; removing every entry with the same URL

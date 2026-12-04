@@ -733,6 +733,44 @@ input[type="number"] {
 .browse-panel .client-list li {
   cursor: pointer;
 }
+/*
+ * 長い URL があっても × を押せるようにする。
+ *
+ * flex の子は既定で中身より狭くならない。min-width を 0 にしないと、
+ * URL の長さのぶんだけ横に伸びて × が枠の外へ出る。
+ * 右端に固定し、はみ出す文字のほうを省略する。
+ */
+.browse-panel .client-list li > div {
+  flex: 1;
+  min-width: 0;
+}
+.client-list .entry-remove {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 10px;
+}
+/* 並べ替え中の目印 */
+.is-dragging {
+  opacity: 0.45;
+}
+.browse-panel .client-list li.drop-target {
+  border-top: 2px solid var(--accent);
+}
+.bookmark-chip.drop-target {
+  border-color: var(--accent);
+  background: rgba(79, 140, 255, 0.22);
+}
+/* 覚えたログイン情報の一覧も、長い名前で消すボタンを押し出さない */
+#password-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#password-list li > button {
+  flex: none;
+}
 .browse-panel .entry-title {
   display: block;
   overflow: hidden;

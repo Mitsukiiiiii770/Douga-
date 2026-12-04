@@ -378,6 +378,7 @@ ipcMain.handle('browse:historyClear', () => browseStore.clearHistory());
 ipcMain.handle('browse:bookmarks', () => browseStore.bookmarks());
 ipcMain.handle('browse:bookmarkToggle', (_event, info) => browseStore.toggleBookmark(info || {}));
 ipcMain.handle('browse:bookmarkRemove', (_event, url) => browseStore.removeBookmark(url));
+ipcMain.handle('browse:bookmarkMove', (_event, info) => browseStore.moveBookmark(info || {}));
 ipcMain.handle('browse:isBookmarked', (_event, url) => browseStore.isBookmarked(url));
 
 /* ---------------- 検出ログ ---------------- */
