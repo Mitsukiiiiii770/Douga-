@@ -1,7 +1,7 @@
 {
   "name": "douga",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "動画抽出・ダウンローダー（このファイルは、フォルダをそのまま指して起動できるようにするためのものです）",
   "main": "app/src/main/index.js",
   "license": "MIT"

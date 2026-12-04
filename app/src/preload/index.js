@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('douga', {
     // 更新で変わった点
     notes: () => ipcRenderer.invoke('release:notes'),
     markNotesSeen: () => ipcRenderer.invoke('release:markSeen'),
+    showNotesAgain: () => ipcRenderer.invoke('release:showAgain'),
     versions: () => ipcRenderer.invoke('update:versions'),
     restore: (name) => ipcRenderer.invoke('update:restore', name),
     patches: () => ipcRenderer.invoke('update:patches'),

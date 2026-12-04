@@ -1,6 +1,6 @@
 {
   "name": "douga",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "動画抽出・ダウンローダー（デスクトップアプリ）",
   "main": "src/main/index.js",
   "scripts": {

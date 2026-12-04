@@ -8,6 +8,8 @@
  */
 
 const { group, check, done } = require('./helper');
+const fs = require('fs');
+const path = require('path');
 const notes = require('../src/shared/release-notes');
 
 (() => {
@@ -37,14 +39,32 @@ const notes = require('../src/shared/release-notes');
     notes.unseen(all, [...ids, 'どこにも無い印']).length === 0
   );
 
+  group('黙って既読にしない');
+  check(
+    '記録が無ければ全部出す',
+    notes.unseen(all, undefined).length === all.length,
+    '「初回だから」と黙って印を付けると、何も出ないまま二度と出なくなる'
+  );
+
   group('版の番号では決めない');
   check('番号で引ける', notes.notesFor('0.2.0').length > 0);
   check('知らない番号は空', notes.notesFor('9.9.9').length === 0);
   check(
     '版をまたいで数える',
-    notes.allNotes().length >= notes.notesFor('0.2.0').length,
+    notes.allNotes().length === notes.notesFor('0.2.0').length + notes.notesFor('0.3.0').length,
     '番号が動かない更新でも新しい項目を出せるように'
   );
+  check('新しい版の項目がある', notes.notesFor('0.3.0').length > 0);
+
+  group('今の版の覚書がある');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  check(
+    `今の版 ${pkg.version} の覚書が書いてある`,
+    notes.notesFor(pkg.version).length > 0,
+    '番号を上げたのに覚書が無いと、何が変わったか伝わらない'
+  );
+  const root = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
+  check('入れ物側の番号と揃っている', root.version === pkg.version, [root.version, pkg.version]);
 
   done('release-notes');
 })();

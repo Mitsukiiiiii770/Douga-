@@ -1825,6 +1825,12 @@ async function showWhatsNew() {
   $('whats-new').hidden = false;
 }
 
+$('notes-again').addEventListener('click', async () => {
+  await api.update.showNotesAgain();
+  await showWhatsNew();
+  showTab('download');
+});
+
 $('whats-new-close').addEventListener('click', async () => {
   $('whats-new').hidden = true;
   // 閉じたら次からは出さない。中身が変わればまた出る

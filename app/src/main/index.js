@@ -685,22 +685,27 @@ ipcMain.handle('update:choosePatchDir', async () => {
  * 番号で見ると新しい項目を出しそびれる。かといって中身が変わるたびに
  * 全部出す作りでは、前に読んだ分まで毎回並ぶ。項目ごとに印を持たせる。
  *
- * 初めて開いたときは何も出さない。その人にとっては全部が最初の姿で、
- * 「変わった点」ではない。
+ * まだ何も記録が無ければ全部出す。「初回だから」と黙って既読にすると、
+ * 利用者から見れば何も出ないまま印だけ付き、二度と出なくなる。
+ * 多い分には一度閉じれば済むが、出ないものは取り戻せない。
  */
 ipcMain.handle('release:notes', () => {
   const all = releaseNotes.allNotes();
-  const seen = settings.get().seenNotes;
-  if (!Array.isArray(seen)) {
-    settings.set({ seenNotes: releaseNotes.idsOf(all) });
-    return { version: app.getVersion(), entries: [] };
-  }
-  return { version: app.getVersion(), entries: releaseNotes.unseen(all, seen) };
+  return {
+    version: app.getVersion(),
+    entries: releaseNotes.unseen(all, settings.get().seenNotes)
+  };
 });
 
 ipcMain.handle('release:markSeen', () => {
   settings.set({ seenNotes: releaseNotes.idsOf(releaseNotes.allNotes()) });
   return true;
+});
+
+/** 閉じたあとで読み直したいとき。印を外して全部出し直す */
+ipcMain.handle('release:showAgain', () => {
+  settings.set({ seenNotes: [] });
+  return releaseNotes.allNotes().length;
 });
 
 ipcMain.handle('update:version', () => ({
