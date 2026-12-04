@@ -7,6 +7,10 @@ anything not yet tagged lives under Unreleased.
 
 ### Added
 
+- Bookmarks bar under the address field, toggled with Ctrl+Shift+B
+- Optional session restore: reopen the previous tabs on the next launch (off by default)
+- History entries are now removed one at a time; removing every entry with the same URL
+  is opt-in
 - In-app release notes: after an update, the app lists what changed and how to use it
 - Password manager for the in-app browser — saved with OS-level encryption (DPAPI on
   Windows, Keychain on macOS), filled only on the exact origin they were saved from,

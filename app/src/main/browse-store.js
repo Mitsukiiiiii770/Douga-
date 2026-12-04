@@ -42,10 +42,11 @@ function load() {
     const parsed = JSON.parse(fs.readFileSync(file(), 'utf8'));
     data = {
       history: Array.isArray(parsed.history) ? parsed.history : [],
-      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : []
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+      session: parsed.session && Array.isArray(parsed.session.tabs) ? parsed.session : null
     };
   } catch {
-    data = { history: [], bookmarks: [] };
+    data = { history: [], bookmarks: [], session: null };
   }
   return data;
 }
@@ -80,6 +81,13 @@ function skip(url) {
   return !url || url === 'about:blank' || url.startsWith('data:') || url.startsWith('chrome-');
 }
 
+let idCounter = 0;
+
+function nextId() {
+  idCounter++;
+  return `${Date.now().toString(36)}-${idCounter.toString(36)}`;
+}
+
 function addHistory({ url, title = '' } = {}) {
   if (skip(url)) return null;
   const store = load();
@@ -94,7 +102,9 @@ function addHistory({ url, title = '' } = {}) {
     return last;
   }
 
-  const entry = { url, title: title || '', at: Date.now() };
+  // 同じ URL を何度も開くので、1 件ずつ消せるように印を付ける。
+  // 時刻だけだと、同じミリ秒に並んだ 2 件を見分けられない
+  const entry = { id: nextId(), url, title: title || '', at: Date.now() };
   store.history.unshift(entry);
   if (store.history.length > MAX_HISTORY) store.history.length = MAX_HISTORY;
   saveLater();
@@ -128,10 +138,36 @@ function history({ query = '', limit = 200 } = {}) {
   return list.slice(0, Math.max(1, limit));
 }
 
-function removeHistory(url) {
+/**
+ * 履歴から消す。
+ *
+ * 既定では押した 1 件だけ消す。同じ URL をまとめて消すほうが便利な
+ * 場面もあるが、まとめて消すのが既定だと「1 件だけ消したい」が
+ * できない。消しすぎは戻せないので、狭いほうを既定にする。
+ *
+ * @param {string|{url?:string, id?:string, at?:number}} target
+ * @param {{allMatching?: boolean}} [options]
+ * @returns 消した件数
+ */
+function removeHistory(target, { allMatching = false } = {}) {
   const store = load();
+  const info = typeof target === 'string' ? { url: target } : target || {};
   const before = store.history.length;
-  store.history = store.history.filter((item) => item.url !== url);
+
+  if (allMatching || (!info.id && info.at == null)) {
+    // 印の無い古い履歴は URL でしか指せない
+    store.history = store.history.filter((item) => item.url !== info.url);
+  } else {
+    let dropped = false;
+    store.history = store.history.filter((item) => {
+      if (dropped) return true;
+      const hit = info.id ? item.id === info.id : item.url === info.url && item.at === info.at;
+      if (!hit) return true;
+      dropped = true;
+      return false;
+    });
+  }
+
   if (store.history.length !== before) saveNow();
   return before - store.history.length;
 }
@@ -142,6 +178,42 @@ function clearHistory() {
   store.history = [];
   saveNow();
   return count;
+}
+
+/* ---------------- 前回開いていたタブ ---------------- */
+
+/** 覚えておくタブの数の上限。設定の上限より多く持っても使えない */
+const MAX_SESSION_TABS = 12;
+
+/**
+ * 終了時に開いていたタブを控える。
+ *
+ * 中身（ページの状態やフォームの入力）は持たない。URL と題だけにする。
+ * 開き直したときに同じページが出れば用は足りるし、見ていたページの
+ * 中身をディスクに残さないほうが、後から見られたときの害が小さい。
+ */
+function saveSession(tabs, activeIndex = 0) {
+  const list = (Array.isArray(tabs) ? tabs : [])
+    .filter((t) => t && !skip(t.url))
+    .slice(0, MAX_SESSION_TABS)
+    .map((t) => ({ url: t.url, title: String(t.title || '') }));
+  const store = load();
+  store.session = list.length ? { tabs: list, activeIndex: Math.max(0, Math.min(activeIndex, list.length - 1)) } : null;
+  saveLater();
+  return store.session;
+}
+
+function lastSession() {
+  const store = load();
+  if (!store.session || !store.session.tabs.length) return null;
+  return { tabs: [...store.session.tabs], activeIndex: store.session.activeIndex || 0 };
+}
+
+function clearSession() {
+  const store = load();
+  store.session = null;
+  saveNow();
+  return true;
 }
 
 /* ---------------- ブックマーク ---------------- */
@@ -194,6 +266,9 @@ module.exports = {
   history,
   removeHistory,
   clearHistory,
+  saveSession,
+  lastSession,
+  clearSession,
   bookmarks,
   isBookmarked,
   addBookmark,
@@ -201,5 +276,6 @@ module.exports = {
   toggleBookmark,
   saveNow,
   useFile,
-  MAX_HISTORY
+  MAX_HISTORY,
+  MAX_SESSION_TABS
 };

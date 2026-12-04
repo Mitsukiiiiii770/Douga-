@@ -178,6 +178,7 @@
           <button id="browse-hist" class="ghost small" title="履歴 (Ctrl+H)">履歴</button>
           <button id="browse-capture" class="primary">この動画を取り込む</button>
         </div>
+        <div class="bookmark-bar" id="bookmark-bar" hidden></div>
         <p class="notice" id="browse-download" hidden></p>
         <div class="login-offer" id="login-offer" hidden>
           <span id="login-offer-text"></span>
@@ -274,6 +275,18 @@
           <label class="field">
             <span>検索 URL（%s が検索語）</span>
             <input type="text" id="search-url" spellcheck="false" placeholder="https://www.google.com/search?q=%s" />
+          </label>
+          <label class="check">
+            <input type="checkbox" id="restore-tabs" />
+            <span>次に開いたとき、前回のタブをそのまま出す</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="show-bookmark-bar" />
+            <span>ブックマークバーを出す（Ctrl+Shift+B で切り替え）</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="history-remove-all" />
+            <span>履歴を消すとき、同じ URL をまとめて消す</span>
           </label>
           <label class="check">
             <input type="checkbox" id="save-passwords" />

@@ -34,6 +34,8 @@ function shortcutFor(input) {
     if (/^[1-9]$/.test(key)) return `tab-${key}`;
   }
   if (mod && shift && !alt && key === 'tab') return 'prev-tab';
+  // ブックマークバーの出し入れ。主要なブラウザと同じ組み合わせにする
+  if (mod && shift && !alt && key === 'b') return 'bookmark-bar';
 
   if (alt && !mod) {
     if (key === 'arrowleft') return 'back';

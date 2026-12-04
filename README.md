@@ -33,8 +33,8 @@ that play video inline in a timeline.
 
 - **Finds streams without a site list** — HLS, DASH and direct files, via network
   observation rather than page scraping
-- **Built-in browser** with tabs, bookmarks, history, keyboard shortcuts, an ad
-  blocker and a password manager, so sites needing a login or an age check work
+- **Built-in browser** with tabs, a bookmarks bar, history, optional session restore,
+  keyboard shortcuts, an ad blocker and a password manager, so sites needing a login or an age check work
   without an external browser. Saved logins are encrypted by the OS (DPAPI on
   Windows, Keychain on macOS), are offered back only on the exact origin they came
   from, and are never downgraded from HTTPS to HTTP

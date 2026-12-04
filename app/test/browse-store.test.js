@@ -145,8 +145,74 @@ function freshStore() {
 
   check('修飾無しの文字は拾わない', press('t') === null, 'ページへの入力を奪わないため');
   check('Ctrl+Shift+T は割り当てていない', press('t', { control: true, shift: true }) === null);
+  check('Ctrl+Shift+B でブックマークバー', press('b', { control: true, shift: true }) === 'bookmark-bar');
+  check('Ctrl+B 単独は割り当てない', press('b', { control: true }) === null);
   check('空でも落ちない', shortcuts.shortcutFor({}) === null);
   check('null でも落ちない', shortcuts.shortcutFor(null) === null);
+
+  group('履歴を 1 件だけ消す');
+  freshStore();
+  store.addHistory({ url: 'https://a.example/x', title: '1 回目' });
+  store.addHistory({ url: 'https://b.example/other', title: '間に挟まるページ' });
+  store.addHistory({ url: 'https://a.example/x', title: '2 回目' });
+  check('同じ URL が 2 件ある', store.history().filter((h) => h.url === 'https://a.example/x').length === 2);
+
+  const target = store.history().find((h) => h.url === 'https://a.example/x');
+  check(
+    '既定では押した 1 件だけ消える',
+    store.removeHistory({ url: target.url, id: target.id, at: target.at }) === 1
+  );
+  check(
+    'もう片方は残る',
+    store.history().filter((h) => h.url === 'https://a.example/x').length === 1,
+    '消しすぎは戻せないので、狭いほうを既定にする'
+  );
+
+  const rest = store.history().find((h) => h.url === 'https://a.example/x');
+  store.addHistory({ url: 'https://c.example/z' });
+  store.addHistory({ url: 'https://a.example/x', title: '3 回目' });
+  check(
+    'まとめて消す指定なら全部消える',
+    store.removeHistory({ url: rest.url, id: rest.id, at: rest.at }, { allMatching: true }) === 2
+  );
+  check('同じ URL が残っていない', store.history().some((h) => h.url === 'https://a.example/x') === false);
+
+  freshStore();
+  store.addHistory({ url: 'https://old.example/1' });
+  check('URL だけ渡す古い呼び方でも消える', store.removeHistory('https://old.example/1') === 1);
+  check('無い URL を消しても 0', store.removeHistory({ url: 'https://none.example/' }) === 0);
+
+  group('前回のタブ');
+  freshStore();
+  check('最初は何も無い', store.lastSession() === null);
+  store.saveSession(
+    [
+      { url: 'https://a.example/', title: 'A' },
+      { url: 'about:blank', title: '' },
+      { url: 'https://b.example/', title: 'B' }
+    ],
+    1
+  );
+  const back = store.lastSession();
+  check('白紙のタブは覚えない', back.tabs.length === 2, back.tabs);
+  check('順番どおり', back.tabs[0].url === 'https://a.example/' && back.tabs[1].url === 'https://b.example/');
+  check('選んでいたタブが範囲内に収まる', back.activeIndex === 1);
+  check(
+    '中身は URL と題だけ',
+    Object.keys(back.tabs[0]).sort().join(',') === 'title,url',
+    '見ていたページの中身をディスクに残さない'
+  );
+
+  store.saveSession(
+    Array.from({ length: store.MAX_SESSION_TABS + 5 }, (_, i) => ({ url: `https://s${i}.example/` })),
+    99
+  );
+  const many = store.lastSession();
+  check('上限で頭打ちになる', many.tabs.length === store.MAX_SESSION_TABS, many.tabs.length);
+  check('範囲外の指定でも最後のタブに収まる', many.activeIndex === store.MAX_SESSION_TABS - 1);
+
+  store.saveSession([]);
+  check('空にすると控えも消える', store.lastSession() === null);
 
   done('browse-store');
 })();

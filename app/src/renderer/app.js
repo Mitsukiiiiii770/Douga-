@@ -753,6 +753,9 @@ async function loadSettings() {
   $('search-url').value = s.searchUrl || '';
   $('block-ads').checked = s.blockAds !== false;
   $('save-passwords').checked = s.savePasswords !== false;
+  $('restore-tabs').checked = s.restoreTabs === true;
+  $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
+  $('history-remove-all').checked = s.historyRemoveAll === true;
   $('adblock-extra').value = s.adBlockExtra || '';
   browseState.searchUrl = s.searchUrl || browseState.searchUrl;
   $('use-aria2').checked = s.useAria2 !== false;
@@ -999,7 +1002,9 @@ const browseState = {
   metaScript: null,
   maxTabs: 5,
   homePage: 'https://www.google.com',
-  searchUrl: 'https://www.google.com/search?q=%s'
+  searchUrl: 'https://www.google.com/search?q=%s',
+  showBookmarkBar: true,
+  restoreTabs: false
 };
 
 /**
@@ -1110,6 +1115,7 @@ function wireTab(tab) {
   view.addEventListener('did-navigate', () => {
     // 履歴に残す。題は後から分かるので、分かった時点で書き戻す
     api.browse.visit({ url: tab.url, title: tab.title });
+    rememberSession();
   });
   view.addEventListener('did-navigate', syncUrl);
   view.addEventListener('did-navigate-in-page', syncUrl);
@@ -1143,6 +1149,7 @@ function closeTab(tab) {
   tab.view.remove();
   browseTabs.splice(index, 1);
   activateTab(browseTabs[Math.min(index, browseTabs.length - 1)]);
+  rememberSession();
 }
 
 function renderTabs() {
@@ -1201,11 +1208,33 @@ async function initBrowse() {
     browseState.maxTabs = cfg.maxBrowseTabs || 5;
     if (cfg.browseHomePage !== undefined) browseState.homePage = cfg.browseHomePage;
     if (cfg.searchUrl) browseState.searchUrl = cfg.searchUrl;
+    browseState.showBookmarkBar = cfg.showBookmarkBar !== false;
+    browseState.restoreTabs = cfg.restoreTabs === true;
   } catch {
     /* 既定のままでよい */
   }
 
-  createTab({ view: first });
+  // 前回のタブ。設定が切れていれば主処理が null を返す
+  let previous = null;
+  try {
+    previous = await api.browse.lastSession();
+  } catch {
+    /* 出せなければ最初のページから始める */
+  }
+
+  if (previous && previous.tabs.length) {
+    // HTML に最初から貼ってある 1 枚を 1 つめのタブに充てる
+    createTab({ view: first, url: previous.tabs[0].url });
+    for (const entry of previous.tabs.slice(1, browseState.maxTabs)) {
+      createTab({ url: entry.url });
+    }
+    const back = browseTabs[previous.activeIndex];
+    if (back) activateTab(back);
+  } else {
+    createTab({ view: first });
+  }
+
+  renderBookmarkBar().catch(() => {});
 
   // 候補は随時増えるので、定期的に取り直す
   setInterval(async () => {
@@ -1376,10 +1405,12 @@ async function renderBrowsePanel() {
     remove.title = panelMode === 'history' ? '履歴から消す' : 'ブックマークから外す';
     remove.addEventListener('click', async (event) => {
       event.stopPropagation();
-      if (panelMode === 'history') await api.browse.historyRemove(entry.url);
+      // 1 件ずつ指せるように印ごと渡す。まとめて消すかは設定で決まる
+      if (panelMode === 'history') await api.browse.historyRemove({ url: entry.url, id: entry.id, at: entry.at });
       else await api.browse.bookmarkRemove(entry.url);
       await renderBrowsePanel();
       await refreshStar();
+      if (panelMode === 'bookmarks') await renderBookmarkBar();
     });
     item.appendChild(remove);
 
@@ -1387,10 +1418,85 @@ async function renderBrowsePanel() {
   }
 }
 
+/* ---------------- ブックマークバー ---------------- */
+
+/**
+ * アドレス欄の下に出す細い帯。
+ *
+ * 一覧を開くのは「探す」ための操作で、よく行く所へ飛ぶには重い。
+ * 題を短く切って横に並べ、1 行で収まる高さに留める。
+ * 押せば今のタブで開き、Ctrl か中ボタンなら新しいタブで開く。
+ */
+async function renderBookmarkBar() {
+  const bar = $('bookmark-bar');
+  if (!browseState.showBookmarkBar) {
+    bar.hidden = true;
+    return;
+  }
+  const marks = await api.browse.bookmarks();
+  bar.innerHTML = '';
+  if (!marks.length) {
+    bar.appendChild(textNode('span', 'Ctrl+D でこのページをここに入れられます', 'muted'));
+    bar.hidden = false;
+    return;
+  }
+  for (const mark of marks) {
+    const title = mark.title || mark.url;
+    const item = textNode('button', title.length > 22 ? `${title.slice(0, 21)}…` : title, 'bookmark-chip');
+    item.title = `${title}\n${mark.url}`;
+    const open = (event) => {
+      if (event.ctrlKey || event.metaKey || event.button === 1) createTab({ url: mark.url });
+      else navigateBrowse(mark.url);
+    };
+    item.addEventListener('click', open);
+    // 中ボタンは click にならないので別に拾う
+    item.addEventListener('auxclick', (event) => {
+      if (event.button === 1) {
+        event.preventDefault();
+        open(event);
+      }
+    });
+    bar.appendChild(item);
+  }
+  bar.hidden = false;
+}
+
+async function toggleBookmarkBar() {
+  browseState.showBookmarkBar = !browseState.showBookmarkBar;
+  $('show-bookmark-bar').checked = browseState.showBookmarkBar;
+  await api.settings.set({ showBookmarkBar: browseState.showBookmarkBar });
+  await renderBookmarkBar();
+}
+
+/* ---------------- 前回のタブ ---------------- */
+
+let sessionTimer = null;
+
+/**
+ * 開いているタブを控える。
+ *
+ * 移動のたびに書くと重いので少し待つ。閉じる瞬間に間に合わないことが
+ * あるが、取りこぼすのは最後の 1 回の移動だけで済む。
+ */
+function rememberSession() {
+  if (!browseState.restoreTabs) return;
+  if (sessionTimer) clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => {
+    sessionTimer = null;
+    api.browse
+      .saveSession({
+        tabs: browseTabs.map((t) => ({ url: t.url, title: t.title })),
+        activeIndex: Math.max(0, browseTabs.indexOf(activeTab))
+      })
+      .catch(() => {});
+  }, 1200);
+}
+
 $('browse-star').addEventListener('click', async () => {
   if (!activeTab || !activeTab.url) return;
   await api.browse.bookmarkToggle({ url: activeTab.url, title: activeTab.title });
   await refreshStar();
+  await renderBookmarkBar();
   if (panelMode === 'bookmarks') await renderBrowsePanel();
 });
 
@@ -1428,6 +1534,7 @@ function runBrowseShortcut(action) {
   if (action === 'reload') return view && view.reload();
   if (action === 'bookmark') return $('browse-star').click();
   if (action === 'history') return openBrowsePanel('history');
+  if (action === 'bookmark-bar') return toggleBookmarkBar();
   if (action === 'back') return view && view.canGoBack() && view.goBack();
   if (action === 'forward') return view && view.canGoForward() && view.goForward();
 
@@ -2039,6 +2146,24 @@ async function renderPasswords() {
     list.appendChild(row);
   }
 }
+
+$('restore-tabs').addEventListener('change', async (event) => {
+  browseState.restoreTabs = event.target.checked;
+  await api.settings.set({ restoreTabs: event.target.checked });
+  // 切ったときは控えも消す。見ていたページを残しておく理由が無くなる
+  if (!event.target.checked) await api.browse.saveSession({ tabs: [] });
+  else rememberSession();
+});
+
+$('show-bookmark-bar').addEventListener('change', async (event) => {
+  browseState.showBookmarkBar = event.target.checked;
+  await api.settings.set({ showBookmarkBar: event.target.checked });
+  await renderBookmarkBar();
+});
+
+$('history-remove-all').addEventListener('change', async (event) => {
+  await api.settings.set({ historyRemoveAll: event.target.checked });
+});
 
 $('save-passwords').addEventListener('change', async (event) => {
   await api.settings.set({ savePasswords: event.target.checked });

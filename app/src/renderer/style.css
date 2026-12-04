@@ -810,3 +810,34 @@ input[type="number"] {
 .login-offer span {
   flex: 1;
 }
+
+/* ブックマークバー。1 行に収めて場所を取らせない */
+.bookmark-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+  padding: 4px 2px;
+  overflow-x: auto;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  scrollbar-width: thin;
+}
+.bookmark-bar .muted {
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.bookmark-chip {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.bookmark-chip:hover {
+  background: rgba(255, 255, 255, 0.13);
+}

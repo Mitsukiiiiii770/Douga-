@@ -364,7 +364,16 @@ ipcMain.handle('browse:titleKnown', (_event, { url, title } = {}) => {
   return true;
 });
 ipcMain.handle('browse:history', (_event, options) => browseStore.history(options || {}));
-ipcMain.handle('browse:historyRemove', (_event, url) => browseStore.removeHistory(url));
+ipcMain.handle('browse:historyRemove', (_event, target) =>
+  // まとめて消すかどうかは設定で決まる。既定は押した 1 件だけ
+  browseStore.removeHistory(target, { allMatching: settings.get().historyRemoveAll === true })
+);
+ipcMain.handle('browse:saveSession', (_event, info) =>
+  browseStore.saveSession((info && info.tabs) || [], (info && info.activeIndex) || 0)
+);
+ipcMain.handle('browse:lastSession', () =>
+  settings.get().restoreTabs === true ? browseStore.lastSession() : null
+);
 ipcMain.handle('browse:historyClear', () => browseStore.clearHistory());
 ipcMain.handle('browse:bookmarks', () => browseStore.bookmarks());
 ipcMain.handle('browse:bookmarkToggle', (_event, info) => browseStore.toggleBookmark(info || {}));

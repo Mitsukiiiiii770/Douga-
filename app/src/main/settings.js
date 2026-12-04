@@ -29,6 +29,12 @@ const DEFAULTS = {
   notifyOnComplete: true,
   // アプリ内ブラウザでログイン情報を覚えるか
   savePasswords: true,
+  // 次に開いたとき、前回のタブをそのまま出すか
+  restoreTabs: false,
+  // ブックマークバーをアドレス欄の下に出すか
+  showBookmarkBar: true,
+  // 履歴を 1 件消したとき、同じ URL をまとめて消すか
+  historyRemoveAll: false,
   // 最後に見せた「変わった点」の印。中身が変わったときだけ出すため
   lastSeenNotes: '',
   // ダウンロード後の高画質化。既定は無効（再エンコードに時間がかかるため）
