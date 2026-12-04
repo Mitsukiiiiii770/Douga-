@@ -769,3 +769,44 @@ input[type="number"] {
 #queue-filter {
   min-width: 200px;
 }
+
+/* 更新で変わった点 */
+.whats-new {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(79, 140, 255, 0.4);
+  border-radius: 10px;
+  background: rgba(79, 140, 255, 0.08);
+}
+.whats-new-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.whats-new ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.whats-new li {
+  margin-bottom: 6px;
+  line-height: 1.6;
+}
+.whats-new li:last-child {
+  margin-bottom: 0;
+}
+
+/* ログイン情報を覚えるか尋ねる帯 */
+.login-offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 200, 80, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 200, 80, 0.1);
+}
+.login-offer span {
+  flex: 1;
+}

@@ -91,6 +91,16 @@ module.exports = [
     rules
   },
   {
+    // ページの中で動く係。Node の require と DOM の両方を使う
+    files: ['app/src/preload/webview.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'commonjs',
+      globals: { ...node, ...browser, window: 'readonly', Event: 'readonly' }
+    },
+    rules
+  },
+  {
     files: ['app/src/renderer/**/*.js'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'commonjs', globals: browser },
     rules

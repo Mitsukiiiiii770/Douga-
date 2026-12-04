@@ -107,6 +107,29 @@ class Browser extends EventEmitter {
   /**
    * webRequest の監視を始める。アプリ起動時に一度だけ呼ぶ。
    */
+  /**
+   * ページの中で動く係を、この区画の全ページに読み込ませる。
+   *
+   * webview タグごとに指定することもできるが、それだとタブを増やす
+   * たびに付け忘れる余地が残る。区画に対して一度登録しておけば、
+   * 以後その区画で開くページには必ず入る。
+   */
+  usePagePreload(file) {
+    const ses = this.browseSession();
+    try {
+      if (typeof ses.registerPreloadScript === 'function') {
+        ses.registerPreloadScript({ id: 'douga-page', type: 'frame', filePath: file });
+      } else if (typeof ses.setPreloads === 'function') {
+        ses.setPreloads([file]);
+      } else {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   attach() {
     if (this.attached) return;
     this.attached = true;

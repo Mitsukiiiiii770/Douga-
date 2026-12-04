@@ -7,6 +7,10 @@ anything not yet tagged lives under Unreleased.
 
 ### Added
 
+- In-app release notes: after an update, the app lists what changed and how to use it
+- Password manager for the in-app browser — saved with OS-level encryption (DPAPI on
+  Windows, Keychain on macOS), filled only on the exact origin they were saved from,
+  and never handed to the renderer process
 - Duplicate detection — warns when a URL has already been downloaded, with a link to
   the existing file
 - Desktop notification when a download or post-processing run finishes

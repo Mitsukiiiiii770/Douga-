@@ -27,6 +27,10 @@ const DEFAULTS = {
   folderPattern: '',
   // 終わったときに Windows の通知を出す
   notifyOnComplete: true,
+  // アプリ内ブラウザでログイン情報を覚えるか
+  savePasswords: true,
+  // 最後に見せた「変わった点」の印。中身が変わったときだけ出すため
+  lastSeenNotes: '',
   // ダウンロード後の高画質化。既定は無効（再エンコードに時間がかかるため）
   postProcess: 'none',
   postProcessCustom: '',

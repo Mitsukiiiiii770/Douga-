@@ -68,6 +68,22 @@ contextBridge.exposeInMainWorld('douga', {
     resolveNavigation: (raw, template) => searchShared.resolveNavigation(raw, template),
     searchEngines: () => searchShared.ENGINES
   },
+
+  /**
+   * ログイン情報。
+   *
+   * パスワードそのものを受け取る口は無い。画面は「どのサイトの誰か」
+   * までしか知らず、保存も取り出しも本体側で完結する。
+   */
+  passwords: {
+    available: () => ipcRenderer.invoke('password:available'),
+    list: () => ipcRenderer.invoke('password:list'),
+    remove: (entry) => ipcRenderer.invoke('password:remove', entry),
+    clear: () => ipcRenderer.invoke('password:clear'),
+    savePending: () => ipcRenderer.invoke('password:savePending'),
+    dismissPending: () => ipcRenderer.invoke('password:dismissPending'),
+    onOffer: listen('password:offer')
+  },
   app: {
     restart: () => ipcRenderer.invoke('app:restart'),
     watchClipboard: (enabled) => ipcRenderer.invoke('app:watchClipboard', enabled),
@@ -90,6 +106,9 @@ contextBridge.exposeInMainWorld('douga', {
     version: () => ipcRenderer.invoke('update:version'),
     openFolder: () => ipcRenderer.invoke('update:openFolder'),
     createShortcut: () => ipcRenderer.invoke('shell:createShortcut'),
+    // 更新で変わった点
+    notes: () => ipcRenderer.invoke('release:notes'),
+    markNotesSeen: () => ipcRenderer.invoke('release:markSeen'),
     versions: () => ipcRenderer.invoke('update:versions'),
     restore: (name) => ipcRenderer.invoke('update:restore', name),
     patches: () => ipcRenderer.invoke('update:patches'),

@@ -32,6 +32,14 @@
     <main>
       <!-- ダウンロードタブ -->
       <section class="panel is-active" data-panel="download">
+        <section class="whats-new" id="whats-new" hidden>
+          <div class="whats-new-head">
+            <strong id="whats-new-title"></strong>
+            <button id="whats-new-close" class="ghost small">閉じる</button>
+          </div>
+          <ul id="whats-new-list"></ul>
+        </section>
+
         <div class="url-bar">
           <input
             id="url-input"
@@ -171,6 +179,11 @@
           <button id="browse-capture" class="primary">この動画を取り込む</button>
         </div>
         <p class="notice" id="browse-download" hidden></p>
+        <div class="login-offer" id="login-offer" hidden>
+          <span id="login-offer-text"></span>
+          <button id="login-offer-save" class="primary small">保存する</button>
+          <button id="login-offer-skip" class="ghost small">保存しない</button>
+        </div>
         <p class="hint" id="browse-status">
           ここで動画を再生すると、配信 URL を自動で見つけます。ログインが必要なサイトは、この中でログインしてください。
         </p>
@@ -262,6 +275,15 @@
             <span>検索 URL（%s が検索語）</span>
             <input type="text" id="search-url" spellcheck="false" placeholder="https://www.google.com/search?q=%s" />
           </label>
+          <label class="check">
+            <input type="checkbox" id="save-passwords" />
+            <span>ログイン情報を覚える（この PC でのみ開ける形で保存します）</span>
+          </label>
+          <p class="muted" id="password-state"></p>
+          <ul class="client-list" id="password-list"></ul>
+          <div class="row">
+            <button id="password-clear" class="ghost">覚えたログイン情報をすべて消す</button>
+          </div>
           <label class="field">
             <span>ブラウザの最初のページ</span>
             <input type="url" id="browse-home-page" placeholder="https://www.google.com" spellcheck="false" />

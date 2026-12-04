@@ -752,6 +752,7 @@ async function loadSettings() {
   $('browse-home-page').value = s.browseHomePage === undefined ? '' : s.browseHomePage;
   $('search-url').value = s.searchUrl || '';
   $('block-ads').checked = s.blockAds !== false;
+  $('save-passwords').checked = s.savePasswords !== false;
   $('adblock-extra').value = s.adBlockExtra || '';
   browseState.searchUrl = s.searchUrl || browseState.searchUrl;
   $('use-aria2').checked = s.useAria2 !== false;
@@ -981,6 +982,8 @@ api.bridge.onPaired(async () => {
     renderJob(job);
   }
   refreshQueueBadge();
+  showWhatsNew().catch(() => {});
+  renderPasswords().catch(() => {});
 })();
 
 /* ---------------- 内蔵ブラウザ ---------------- */
@@ -1532,6 +1535,42 @@ async function captureCurrentTab() {
 
 $('browse-capture').addEventListener('click', captureCurrentTab);
 
+/* ---------------- 更新で変わった点 ---------------- */
+
+/**
+ * 更新した直後に一度だけ出す。
+ *
+ * 機能を足しても、どこにあるか分からなければ無いのと同じ。
+ * 何ができるようになったかと、どこを押せば使えるかを並べる。
+ */
+async function showWhatsNew() {
+  let info;
+  try {
+    info = await api.update.notes();
+  } catch {
+    return;
+  }
+  if (!info || !info.unseen || !info.entries.length) return;
+
+  $('whats-new-title').textContent = `バージョン ${info.version} で変わった点`;
+  const list = $('whats-new-list');
+  list.innerHTML = '';
+  for (const entry of info.entries) {
+    const item = document.createElement('li');
+    item.appendChild(textNode('strong', entry.what));
+    item.appendChild(document.createElement('br'));
+    item.appendChild(textNode('span', entry.how, 'muted'));
+    list.appendChild(item);
+  }
+  $('whats-new').hidden = false;
+}
+
+$('whats-new-close').addEventListener('click', async () => {
+  $('whats-new').hidden = true;
+  // 閉じたら次からは出さない。中身が変わればまた出る
+  await api.update.markNotesSeen();
+});
+
 /* ---------------- 検出ログ ---------------- */
 
 /**
@@ -1962,6 +2001,75 @@ $('block-ads').addEventListener('change', async (event) => {
 
 $('adblock-extra').addEventListener('change', async (event) => {
   await api.settings.set({ adBlockExtra: event.target.value });
+});
+
+/* ---------------- ログイン情報 ---------------- */
+
+/**
+ * 覚えたログイン情報の一覧。
+ *
+ * ここにパスワードは出さない。画面に出す必要が無いものを出すと、
+ * 肩越しに見られたときにそのまま漏れる。消すための一覧として足りる。
+ */
+async function renderPasswords() {
+  const ok = await api.passwords.available();
+  const state = $('password-state');
+  if (!ok) {
+    state.textContent = 'この PC では暗号化された保存ができないため、ログイン情報は覚えません。';
+    $('password-list').innerHTML = '';
+    $('save-passwords').disabled = true;
+    return;
+  }
+  $('save-passwords').disabled = false;
+  const items = await api.passwords.list();
+  state.textContent = items.length
+    ? `${items.length} 件覚えています（この PC のアカウントでのみ開けます）`
+    : 'まだ何も覚えていません。';
+  const list = $('password-list');
+  list.innerHTML = '';
+  for (const item of items) {
+    const row = document.createElement('li');
+    row.appendChild(textNode('span', `${item.origin} — ${item.label}`));
+    const del = textNode('button', '消す', 'ghost small');
+    del.addEventListener('click', async () => {
+      await api.passwords.remove({ origin: item.origin, username: item.username });
+      renderPasswords();
+    });
+    row.appendChild(del);
+    list.appendChild(row);
+  }
+}
+
+$('save-passwords').addEventListener('change', async (event) => {
+  await api.settings.set({ savePasswords: event.target.checked });
+  renderPasswords();
+});
+
+$('password-clear').addEventListener('click', async () => {
+  await api.passwords.clear();
+  renderPasswords();
+});
+
+// 保存するか尋ねる帯。押されるまで本体が中身を預かったままにする
+api.passwords.onOffer((info) => {
+  const where = info.origin.replace(/^https?:\/\//, '');
+  const who = info.username || '利用者名なし';
+  $('login-offer-text').textContent =
+    info.kind === 'update'
+      ? `${where} の ${who} のパスワードが変わりました。覚え直しますか？`
+      : `${where} の ${who} のログイン情報を覚えますか？`;
+  $('login-offer').hidden = false;
+});
+
+$('login-offer-save').addEventListener('click', async () => {
+  $('login-offer').hidden = true;
+  await api.passwords.savePending();
+  renderPasswords();
+});
+
+$('login-offer-skip').addEventListener('click', async () => {
+  $('login-offer').hidden = true;
+  await api.passwords.dismissPending();
 });
 
 $('search-engine').addEventListener('change', (event) => {

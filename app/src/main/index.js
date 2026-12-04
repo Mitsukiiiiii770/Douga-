@@ -13,9 +13,12 @@ const cookies = require('./cookies');
 const postprocess = require('./postprocess');
 const browse = require('./browse');
 const browseStore = require('./browse-store');
+const passwords = require('./passwords');
+const credentials = require('../shared/credentials');
 const clipboardWatch = require('./clipboard-watch');
 const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
+const releaseNotes = require('../shared/release-notes');
 const diagnostics = require('./diagnostics');
 const update = require('./update');
 const packagedUpdater = require('./updater-packaged');
@@ -275,6 +278,80 @@ ipcMain.handle('browse:setPage', (_event, { id, url, title } = {}) => {
 });
 ipcMain.handle('browse:cookies', (_event, urls) => browse.cookiesFor(urls || []));
 ipcMain.handle('browse:clearData', () => browse.clearData());
+
+/* ---------------- ログイン情報 ---------------- */
+
+/**
+ * 保存するかどうかを尋ねる前の控え。
+ *
+ * パスワードそのものは画面側へ渡さない。画面に出てしまえば、
+ * アプリ内ブラウザで開いたページの不具合ひとつで漏れる経路が増える。
+ * 画面が知るのは「どのサイトの誰か」までで、中身は本体に置いたままにする。
+ */
+let pendingLogin = null;
+
+/**
+ * どのサイトとして扱うかは、必ず実際に開いている URL から決める。
+ * ページ側の申告を信じると、偽サイトが他サイトを名乗って
+ * 保存済みのパスワードを引き出せてしまう。
+ */
+function senderUrl(event) {
+  try {
+    return (event.senderFrame && event.senderFrame.url) || '';
+  } catch {
+    return '';
+  }
+}
+
+ipcMain.handle('password:forPage', (event) => {
+  if (settings.get().savePasswords === false) return [];
+  const url = senderUrl(event);
+  if (!credentials.originKey(url)) return [];
+  return passwords.forPage(url).map((e) => ({ username: e.username, password: e.password }));
+});
+
+ipcMain.on('password:used', (event, payload) => {
+  const url = senderUrl(event);
+  const origin = credentials.originKey(url);
+  if (!origin) return;
+  passwords.touch({ origin, username: (payload && payload.username) || '' });
+});
+
+ipcMain.on('password:captured', (event, payload) => {
+  if (settings.get().savePasswords === false) return;
+  if (!payload || typeof payload.password !== 'string' || !payload.password) return;
+  const url = senderUrl(event);
+  const origin = credentials.originKey(url);
+  if (!origin) return;
+  const candidate = {
+    origin,
+    username: String(payload.username || ''),
+    password: payload.password,
+    secure: credentials.isSecure(url)
+  };
+  const kind = passwords.offerFor(candidate);
+  if (kind === 'none') return;
+  pendingLogin = candidate;
+  send('password:offer', { origin, username: candidate.username, kind, secure: candidate.secure });
+});
+
+ipcMain.handle('password:savePending', () => {
+  if (!pendingLogin) return false;
+  const ok = passwords.put(pendingLogin);
+  pendingLogin = null;
+  return ok;
+});
+
+ipcMain.handle('password:dismissPending', () => {
+  pendingLogin = null;
+  return true;
+});
+
+ipcMain.handle('password:available', () => passwords.available());
+ipcMain.handle('password:list', () => passwords.list());
+ipcMain.handle('password:remove', (_event, entry) => passwords.remove(entry || {}));
+ipcMain.handle('password:clear', () => passwords.clear());
+
 
 /* ---------------- 履歴とブックマーク ---------------- */
 
@@ -591,6 +668,28 @@ ipcMain.handle('update:choosePatchDir', async () => {
   return result.filePaths[0];
 });
 
+/**
+ * 更新で何が変わったか。
+ *
+ * 出すかどうかは中身が変わったかで決める。ソースのまま更新していると
+ * 版の番号は動かないので、番号だけ見ていると新しい項目を出しそびれる。
+ */
+ipcMain.handle('release:notes', () => {
+  const version = app.getVersion();
+  const entries = releaseNotes.notesFor(version);
+  return {
+    version,
+    entries,
+    unseen: entries.length > 0 && releaseNotes.digest(entries) !== settings.get().lastSeenNotes
+  };
+});
+
+ipcMain.handle('release:markSeen', () => {
+  const entries = releaseNotes.notesFor(app.getVersion());
+  settings.set({ lastSeenNotes: releaseNotes.digest(entries) });
+  return true;
+});
+
 ipcMain.handle('update:version', () => ({
   app: app.getVersion(),
   packaged: app.isPackaged,
@@ -745,6 +844,7 @@ app.whenReady().then(async () => {
 
   // アプリ内ブラウザの監視を始める（拡張機能なしで動かすための経路）
   browse.attach();
+  browse.usePagePreload(path.join(__dirname, '..', 'preload', 'webview.js'));
   // 前回のキューを読み込む（実行中だったものは「中断」になる）
   queue.restore();
   createWindow();

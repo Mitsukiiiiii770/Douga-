@@ -28,6 +28,7 @@ const suites = [
   'browse.test.js',
   'browse-store.test.js',
   'foldering.test.js',
+  'credentials.test.js',
   'search.test.js',
   'adblock.test.js',
   'preload.test.js',
