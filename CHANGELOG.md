@@ -13,6 +13,12 @@ anything not yet tagged lives under Unreleased.
   scroll offset and video playback position they were left at (off by default)
 - History entries are now removed one at a time; removing every entry with the same URL
   is opt-in
+- In-stream ad skipping for the built-in browser. Host filtering cannot help here:
+  some sites stream the ad from the same origin as the video, so blocking that origin
+  blocks the video too. A page-side check reads the player's own ad marker instead,
+  clicks the skip control when one exists, and otherwise seeks the ad to its end —
+  but only when the clip is short enough to be an ad, so a misread never fast-forwards
+  the real video
 - Browser tabs reorder by drag
 - In-app release notes: after an update, the app lists only the entries added since
   the last time they were shown, each with what changed and how to use it

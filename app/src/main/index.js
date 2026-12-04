@@ -18,6 +18,7 @@ const credentials = require('../shared/credentials');
 const clipboardWatch = require('./clipboard-watch');
 const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
+const adSkip = require('../shared/ad-skip');
 const releaseNotes = require('../shared/release-notes');
 const diagnostics = require('./diagnostics');
 const update = require('./update');
@@ -76,6 +77,18 @@ function createWindow() {
       );
       if (allowed) send('browse:open-tab', url);
       return { action: 'deny' };
+    });
+
+    // 再生の途中に挟まる広告を飛ばす。
+    //
+    // 配信元で止める方法が効かない相手がある。広告の映像を本編と同じ
+    // 配信元から流すサイトでは、その配信元を止めると本編も止まる。
+    // ページの中で「今これは広告か」を見て飛ばすしかない。
+    contents.on('did-finish-load', () => {
+      if (settings.get().blockAds === false) return;
+      contents.executeJavaScript(adSkip.pageScript()).catch(() => {
+        /* 入れられなくても再生はできる */
+      });
     });
 
     // ページの中にフォーカスがあると、画面側の keydown には届かない。
