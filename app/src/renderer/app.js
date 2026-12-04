@@ -1167,9 +1167,16 @@ function renderTabs() {
   for (const node of [...bar.querySelectorAll('.browse-tab')]) node.remove();
 
   const add = $('browse-newtab');
-  for (const tab of browseTabs) {
+  browseTabs.forEach((tab, index) => {
     const item = document.createElement('div');
     item.className = `browse-tab${tab === activeTab ? ' is-active' : ''}`;
+    // 並べ替え。Ctrl+1〜9 の番号もこの並びに従う
+    wireDrag(item, index, async (from, to) => {
+      const [moved] = browseTabs.splice(from, 1);
+      browseTabs.splice(to, 0, moved);
+      renderTabs();
+      rememberSession();
+    });
 
     const label = document.createElement('span');
     label.className = 'label';
@@ -1188,7 +1195,7 @@ function renderTabs() {
     item.appendChild(close);
 
     bar.insertBefore(item, add);
-  }
+  });
   add.disabled = browseTabs.length >= browseState.maxTabs;
 }
 
@@ -1800,9 +1807,12 @@ async function showWhatsNew() {
   } catch {
     return;
   }
-  if (!info || !info.unseen || !info.entries.length) return;
+  if (!info || !info.entries.length) return;
 
-  $('whats-new-title').textContent = `バージョン ${info.version} で変わった点`;
+  // 版の番号は出さない。ソースのまま更新していると番号が動かず、
+  // 毎回同じ番号が並んで何も伝えない
+  $('whats-new-title').textContent =
+    info.entries.length === 1 ? '前回から変わった点' : `前回から変わった点（${info.entries.length} 件）`;
   const list = $('whats-new-list');
   list.innerHTML = '';
   for (const entry of info.entries) {

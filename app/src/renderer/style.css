@@ -756,6 +756,10 @@ input[type="number"] {
 .browse-panel .client-list li.drop-target {
   border-top: 2px solid var(--accent);
 }
+.browse-tab.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .bookmark-chip.drop-target {
   border-color: var(--accent);
   background: rgba(79, 140, 255, 0.22);

@@ -19,66 +19,87 @@
 const NOTES = {
   '0.2.0': [
     {
+      id: 'dup-warn',
       what: '同じ動画を前に落としていると知らせます',
       how: '解析すると、取り込み済みなら日付と保存場所が出ます'
     },
     {
+      id: 'done-notify',
       what: '終わったら通知が出ます',
       how: '高画質化のような長い処理向け。設定 → ダウンロード動作 で切れます'
     },
     {
+      id: 'bulk-add',
       what: '複数の URL をまとめて追加できます',
       how: 'ダウンロードタブの「まとめて」から、1 行に 1 つ貼ります'
     },
     {
+      id: 'folder-split',
       what: '保存先をサイトごと・日付ごとに分けられます',
       how: '設定 → ダウンロード動作 → 保存先の分け方'
     },
     {
+      id: 'queue-filter',
       what: 'キューを題名や URL で絞り込めます',
       how: 'キュータブの上の欄に入力します'
     },
     {
+      id: 'rate-limit',
       what: '取得の速度に上限を付けられます',
       how: '設定 → ダウンロード動作 → 速度の上限（例: 2M）'
     },
     {
+      id: 'clip-url',
       what: 'URL をコピーすると取り込みを促します',
       how: '動画のページでコピーするだけ。中身は保存しません'
     },
     {
+      id: 'enhance-sample',
       what: '高画質化の効果を 10 秒で試せます',
       how: 'キューの完了済みにある「10秒お試し」。元と処理後を書き出します'
     },
     {
+      id: 'adblock',
       what: 'アプリ内ブラウザに広告ブロックが付きました',
       how: '既定で有効。ポップアップ広告も止めます'
     },
     {
+      id: 'save-login',
       what: 'アプリ内ブラウザがログイン情報を覚えます',
       how: 'ログインすると上に「覚えますか？」と出ます。次からは自動で入ります。一覧と削除は 設定 → アプリ内ブラウザ'
     },
     {
+      id: 'bookmark-bar',
       what: 'ブックマークバーが出せます',
       how: 'アドレス欄の下に 1 行で並びます。設定 → アプリ内ブラウザ か Ctrl+Shift+B で出し入れ。押すと今のタブ、Ctrl を押しながらなら新しいタブで開きます'
     },
     {
+      id: 'bookmark-drag',
       what: 'ブックマークをドラッグで並べ替えられます',
       how: 'バーの中でも、Ctrl+D で開く一覧の中でも、つまんで動かせます'
     },
     {
+      id: 'restore-tabs',
       what: '次に開いたとき、前回のタブを続きから出せます',
       how: '設定 → アプリ内ブラウザ →「前回のタブをそのまま出す」。見ていた位置と動画の再生位置も戻ります。既定は切ってあります'
     },
     {
+      id: 'history-one',
       what: '履歴は押した 1 件だけ消えます',
       how: '同じ URL をまとめて消したいときは 設定 → アプリ内ブラウザ で変えられます'
     },
     {
+      id: 'browser-tabs',
       what: 'アプリ内ブラウザがタブ・ブックマーク・履歴に対応しました',
       how: 'Ctrl+T で新しいタブ、Ctrl+D でブックマーク、Ctrl+H で履歴'
     },
     {
+      id: 'tab-drag',
+      what: 'ブラウザのタブをドラッグで並べ替えられます',
+      how: 'タブをつまんで動かします。Ctrl+1〜9 の番号もこの並びに従います'
+    },
+    {
+      id: 'detect-log',
       what: '取れないサイトの原因を書き出せます',
       how: '設定 → 検出ログを書き出す。何を見て何を捨てたかが残ります'
     }
@@ -90,19 +111,26 @@ function notesFor(version) {
   return NOTES[String(version || '')] || [];
 }
 
-/**
- * 中身が変わったかを見るための短い印。
- *
- * 版の番号ではなく中身で見る。ソースのまま更新していると
- * 番号は動かないので、番号で見ると新しい項目を出しそびれる。
- */
-function digest(entries) {
-  const text = (entries || []).map((e) => `${e.what}|${e.how}`).join('\n');
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash * 31 + text.charCodeAt(i)) | 0;
-  }
-  return `${(entries || []).length}:${(hash >>> 0).toString(36)}`;
+/** 全ての項目。版をまたいで 1 本につなぐ */
+function allNotes() {
+  return Object.values(NOTES).flat();
 }
 
-module.exports = { NOTES, notesFor, digest };
+function idsOf(entries) {
+  return (entries || []).map((e) => e.id);
+}
+
+/**
+ * まだ見せていない項目だけを返す。
+ *
+ * 版の番号では決めない。ソースのまま更新していると番号は動かないので、
+ * 番号で見ると新しい項目を出しそびれる。かといって「中身が 1 つでも
+ * 変われば全部出す」作りでは、前に読んだ分まで毎回並ぶ。
+ * 項目ごとに印を持たせ、増えた分だけを出す。
+ */
+function unseen(entries, seen) {
+  const known = new Set(Array.isArray(seen) ? seen : []);
+  return (entries || []).filter((e) => e && !known.has(e.id));
+}
+
+module.exports = { NOTES, notesFor, allNotes, idsOf, unseen };

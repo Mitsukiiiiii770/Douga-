@@ -36,7 +36,8 @@ const DEFAULTS = {
   // 履歴を 1 件消したとき、同じ URL をまとめて消すか
   historyRemoveAll: false,
   // 最後に見せた「変わった点」の印。中身が変わったときだけ出すため
-  lastSeenNotes: '',
+  // 既に見せた項目の印。null は「一度も記録していない」= 初回
+  seenNotes: null,
   // ダウンロード後の高画質化。既定は無効（再エンコードに時間がかかるため）
   postProcess: 'none',
   postProcessCustom: '',

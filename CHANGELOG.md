@@ -13,7 +13,9 @@ anything not yet tagged lives under Unreleased.
   scroll offset and video playback position they were left at (off by default)
 - History entries are now removed one at a time; removing every entry with the same URL
   is opt-in
-- In-app release notes: after an update, the app lists what changed and how to use it
+- Browser tabs reorder by drag
+- In-app release notes: after an update, the app lists only the entries added since
+  the last time they were shown, each with what changed and how to use it
 - Password manager for the in-app browser — saved with OS-level encryption (DPAPI on
   Windows, Keychain on macOS), filled only on the exact origin they were saved from,
   and never handed to the renderer process

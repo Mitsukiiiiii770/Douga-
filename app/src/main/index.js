@@ -679,24 +679,27 @@ ipcMain.handle('update:choosePatchDir', async () => {
 });
 
 /**
- * 更新で何が変わったか。
+ * 更新で何が変わったか。前に見せてから増えた分だけを返す。
  *
- * 出すかどうかは中身が変わったかで決める。ソースのまま更新していると
- * 版の番号は動かないので、番号だけ見ていると新しい項目を出しそびれる。
+ * 版の番号では決めない。ソースのまま更新していると番号は動かないので、
+ * 番号で見ると新しい項目を出しそびれる。かといって中身が変わるたびに
+ * 全部出す作りでは、前に読んだ分まで毎回並ぶ。項目ごとに印を持たせる。
+ *
+ * 初めて開いたときは何も出さない。その人にとっては全部が最初の姿で、
+ * 「変わった点」ではない。
  */
 ipcMain.handle('release:notes', () => {
-  const version = app.getVersion();
-  const entries = releaseNotes.notesFor(version);
-  return {
-    version,
-    entries,
-    unseen: entries.length > 0 && releaseNotes.digest(entries) !== settings.get().lastSeenNotes
-  };
+  const all = releaseNotes.allNotes();
+  const seen = settings.get().seenNotes;
+  if (!Array.isArray(seen)) {
+    settings.set({ seenNotes: releaseNotes.idsOf(all) });
+    return { version: app.getVersion(), entries: [] };
+  }
+  return { version: app.getVersion(), entries: releaseNotes.unseen(all, seen) };
 });
 
 ipcMain.handle('release:markSeen', () => {
-  const entries = releaseNotes.notesFor(app.getVersion());
-  settings.set({ lastSeenNotes: releaseNotes.digest(entries) });
+  settings.set({ seenNotes: releaseNotes.idsOf(releaseNotes.allNotes()) });
   return true;
 });
 
