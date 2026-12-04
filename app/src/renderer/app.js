@@ -756,6 +756,12 @@ async function loadSettings() {
   $('restore-tabs').checked = s.restoreTabs === true;
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('history-remove-all').checked = s.historyRemoveAll === true;
+  $('danmaku').checked = s.danmaku === true;
+  $('danmaku-seconds').value = s.danmakuSeconds ?? 8;
+  $('danmaku-size').value = s.danmakuFontSize ?? 24;
+  $('danmaku-lanes').value = s.danmakuLanes ?? 10;
+  $('danmaku-opacity').value = s.danmakuOpacity ?? 0.85;
+  markDanmaku(s.danmaku === true);
   $('adblock-extra').value = s.adBlockExtra || '';
   browseState.searchUrl = s.searchUrl || browseState.searchUrl;
   $('use-aria2').checked = s.useAria2 !== false;
@@ -2333,6 +2339,40 @@ $('show-bookmark-bar').addEventListener('change', async (event) => {
   await api.settings.set({ showBookmarkBar: event.target.checked });
   await renderBookmarkBar();
 });
+
+/* ---------------- 弾幕 ---------------- */
+
+/** 今どちらなのかをボタンの見た目で示す。押しても何も起きないように見せない */
+function markDanmaku(on) {
+  $('browse-danmaku').classList.toggle('is-on', !!on);
+  $('browse-danmaku').title = on
+    ? 'コメントを流すのをやめる'
+    : '生配信のコメントを映像の上に流す';
+}
+
+async function setDanmaku(on) {
+  // 設定を変えると、開いているページにもそのまま伝わる
+  await api.settings.set({ danmaku: on });
+  $('danmaku').checked = on;
+  markDanmaku(on);
+}
+
+$('browse-danmaku').addEventListener('click', () => {
+  setDanmaku(!$('danmaku').checked);
+});
+
+$('danmaku').addEventListener('change', (event) => setDanmaku(event.target.checked));
+
+for (const [id, key] of [
+  ['danmaku-seconds', 'danmakuSeconds'],
+  ['danmaku-size', 'danmakuFontSize'],
+  ['danmaku-lanes', 'danmakuLanes'],
+  ['danmaku-opacity', 'danmakuOpacity']
+]) {
+  $(id).addEventListener('change', async (event) => {
+    await api.settings.set({ [key]: Number(event.target.value) });
+  });
+}
 
 $('history-remove-all').addEventListener('change', async (event) => {
   await api.settings.set({ historyRemoveAll: event.target.checked });

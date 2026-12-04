@@ -176,6 +176,11 @@
           <button id="browse-star" class="ghost small" title="ブックマークに入れる (Ctrl+D)">☆</button>
           <button id="browse-marks" class="ghost small" title="ブックマーク一覧">BM</button>
           <button id="browse-hist" class="ghost small" title="履歴 (Ctrl+H)">履歴</button>
+          <button
+            id="browse-danmaku"
+            class="ghost small"
+            title="生配信のコメントを映像の上に流す"
+          >弾幕</button>
           <button id="browse-capture" class="primary">この動画を取り込む</button>
         </div>
         <div class="bookmark-bar" id="bookmark-bar" hidden></div>
@@ -276,6 +281,28 @@
             <span>検索 URL（%s が検索語）</span>
             <input type="text" id="search-url" spellcheck="false" placeholder="https://www.google.com/search?q=%s" />
           </label>
+          <label class="check">
+            <input type="checkbox" id="danmaku" />
+            <span>生配信のコメントを映像の上に流す（弾幕）</span>
+          </label>
+          <div class="danmaku-opts">
+            <label class="field">
+              <span>流れきるまでの秒数</span>
+              <input type="number" id="danmaku-seconds" min="3" max="30" step="1" />
+            </label>
+            <label class="field">
+              <span>文字の大きさ</span>
+              <input type="number" id="danmaku-size" min="10" max="64" step="1" />
+            </label>
+            <label class="field">
+              <span>行数</span>
+              <input type="number" id="danmaku-lanes" min="1" max="20" step="1" />
+            </label>
+            <label class="field">
+              <span>濃さ（0.1〜1）</span>
+              <input type="number" id="danmaku-opacity" min="0.1" max="1" step="0.05" />
+            </label>
+          </div>
           <label class="check">
             <input type="checkbox" id="restore-tabs" />
             <span>次に開いたとき、前回のタブをそのまま出す</span>

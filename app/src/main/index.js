@@ -2,7 +2,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, ipcMain, dialog, shell, Notification } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  shell,
+  Notification,
+  webFrameMain
+} = require('electron');
 
 const settings = require('./settings');
 const binaries = require('./binaries');
@@ -19,6 +27,7 @@ const clipboardWatch = require('./clipboard-watch');
 const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
 const adSkip = require('../shared/ad-skip');
+const danmaku = require('../shared/danmaku');
 const releaseNotes = require('../shared/release-notes');
 const diagnostics = require('./diagnostics');
 const update = require('./update');
@@ -91,6 +100,21 @@ function createWindow() {
       });
     });
 
+    // 生配信のコメントを映像の上に流す。
+    //
+    // コメント欄が別のフレームに入っている作りがあるので、
+    // 本体のページだけでなく、中のフレームにも同じものを入れる。
+    contents.on('did-frame-finish-load', (_e, isMainFrame, processId, routingId) => {
+      const frame = isMainFrame ? contents.mainFrame : webFrameMain.fromId(processId, routingId);
+      if (!frame) return;
+      frame.executeJavaScript(danmaku.pageScript(settings.get())).catch(() => {
+        /* 入れられなくても再生はできる */
+      });
+    });
+
+    danmakuTargets.add(contents);
+    contents.once('destroyed', () => danmakuTargets.delete(contents));
+
     // ページの中にフォーカスがあると、画面側の keydown には届かない。
     // タブ操作のキーだけここで拾って画面へ回す
     contents.on('before-input-event', (event, input) => {
@@ -105,6 +129,20 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+/** 弾幕を入れたページ。設定を変えたとき、開いたまま反映するために持つ */
+const danmakuTargets = new Set();
+
+/** 開いている全ページに今の設定を伝える。開き直さずに効く */
+function refreshDanmaku() {
+  const script = danmaku.pageScript(settings.get());
+  for (const contents of danmakuTargets) {
+    if (contents.isDestroyed()) continue;
+    for (const frame of contents.mainFrame.framesInSubtree) {
+      frame.executeJavaScript(script).catch(() => {});
+    }
+  }
 }
 
 function send(channel, payload) {
@@ -217,6 +255,8 @@ ipcMain.handle('settings:get', () => settings.get());
 ipcMain.handle('settings:set', async (_event, patch) => {
   const before = settings.get();
   const after = settings.set(patch || {});
+  // 弾幕の見た目は、開いたまま変えられたほうが合わせやすい
+  if (Object.keys(patch || {}).some((key) => key.startsWith('danmaku'))) refreshDanmaku();
   if (before.bridgePort !== after.bridgePort || before.bridgeEnabled !== after.bridgeEnabled) {
     if (after.bridgeEnabled) await bridge.start();
     else bridge.stop();

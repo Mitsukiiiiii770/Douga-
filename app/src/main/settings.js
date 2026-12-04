@@ -35,6 +35,14 @@ const DEFAULTS = {
   showBookmarkBar: true,
   // 履歴を 1 件消したとき、同じ URL をまとめて消すか
   historyRemoveAll: false,
+  // 生配信のコメントを映像の上に流すか
+  danmaku: false,
+  // 端から端まで流れきるまでの秒数
+  danmakuSeconds: 8,
+  danmakuFontSize: 24,
+  danmakuOpacity: 0.85,
+  // 同時に使う行数
+  danmakuLanes: 10,
   // 最後に見せた「変わった点」の印。中身が変わったときだけ出すため
   // 既に見せた項目の印。null は「一度も記録していない」= 初回
   seenNotes: null,

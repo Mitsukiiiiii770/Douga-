@@ -34,6 +34,7 @@ const suites = [
   'adblock.test.js',
   'ad-skip.test.js',
   'url-key.test.js',
+  'danmaku.test.js',
   'preload.test.js',
   'clipboard.test.js',
   'extension.test.js',

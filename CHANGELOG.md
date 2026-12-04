@@ -16,6 +16,11 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- Danmaku overlay for live streams: chat scrolls across the video instead of sitting
+  beside it. Off by default; speed, size, lane count and opacity are configurable and
+  apply to open pages without a reload. Chat often lives in a separate frame (YouTube),
+  so the script is injected into every frame and relays text to the frame holding the
+  video
 - In-stream ad skipping for the built-in browser. Host filtering cannot help here:
   some sites stream the ad from the same origin as the video, so blocking that origin
   blocks the video too. A page-side check reads the player's own ad marker instead,

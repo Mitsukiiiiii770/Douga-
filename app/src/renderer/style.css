@@ -909,3 +909,16 @@ input[type="number"] {
   border-top: none;
   padding-top: 0;
 }
+
+/* 弾幕 */
+.browse-bar #browse-danmaku.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.danmaku-opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 14px;
+  margin: 4px 0 10px 24px;
+}
