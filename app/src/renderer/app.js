@@ -1077,6 +1077,16 @@ function createTab({ url = null, view = null } = {}) {
 function wireTab(tab) {
   const view = tab.view;
 
+  // 前回見ていた位置に戻す。1 回だけ、その URL のときだけ
+  view.addEventListener('did-finish-load', () => {
+    const back = tab.restore;
+    if (!back) return;
+    tab.restore = null;
+    if (back.url !== tab.url) return;
+    if (!back.scrollY && !back.mediaTime) return;
+    view.executeJavaScript(restorePositionScript(back.scrollY, back.mediaTime)).catch(() => {});
+  });
+
   // id はアタッチ後でないと取れない
   view.addEventListener('dom-ready', () => {
     try {
@@ -1224,9 +1234,11 @@ async function initBrowse() {
 
   if (previous && previous.tabs.length) {
     // HTML に最初から貼ってある 1 枚を 1 つめのタブに充てる
-    createTab({ view: first, url: previous.tabs[0].url });
+    const firstTab = createTab({ view: first, url: previous.tabs[0].url });
+    if (firstTab) firstTab.restore = previous.tabs[0];
     for (const entry of previous.tabs.slice(1, browseState.maxTabs)) {
-      createTab({ url: entry.url });
+      const made = createTab({ url: entry.url });
+      if (made) made.restore = entry;
     }
     const back = browseTabs[previous.activeIndex];
     if (back) activateTab(back);
@@ -1235,6 +1247,14 @@ async function initBrowse() {
   }
 
   renderBookmarkBar().catch(() => {});
+
+  // 見ている位置は黙って変わる。移動したときだけ控えると、
+  // 同じページを見続けた分がまるごと抜ける
+  setInterval(() => {
+    if (!browseState.restoreTabs) return;
+    if (!document.querySelector('.panel[data-panel="browse"]').classList.contains('is-active')) return;
+    rememberSession();
+  }, 20000);
 
   // 候補は随時増えるので、定期的に取り直す
   setInterval(async () => {
@@ -1435,9 +1455,10 @@ async function renderBookmarkBar() {
   }
   const marks = await api.browse.bookmarks();
   bar.innerHTML = '';
+  // 1 件も無いうちは出さない。空の帯は場所を取るだけで、
+  // 何のための枠なのか分からず邪魔になる
   if (!marks.length) {
-    bar.appendChild(textNode('span', 'Ctrl+D でこのページをここに入れられます', 'muted'));
-    bar.hidden = false;
+    bar.hidden = true;
     return;
   }
   for (const mark of marks) {
@@ -1473,6 +1494,63 @@ async function toggleBookmarkBar() {
 let sessionTimer = null;
 
 /**
+ * ページのどこを見ていたかを読み出す式。
+ *
+ * 縦の位置と、いちばん大きい動画の再生位置だけを取る。
+ * 動画は画面を占める面積で選ぶ。広告の小さな動画を本編と取り違えると、
+ * 開き直したときに見当違いの位置から始まる。
+ */
+const READ_POSITION = `(() => {
+  const videos = Array.from(document.querySelectorAll('video'))
+    .filter((v) => v.duration > 0)
+    .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
+  const main = videos[0];
+  return {
+    scrollY: window.scrollY || 0,
+    mediaTime: main ? main.currentTime : 0
+  };
+})()`;
+
+/** 読み出した位置に戻す式を作る */
+function restorePositionScript(scrollY, mediaTime) {
+  return `(() => {
+    const y = ${Number(scrollY) || 0};
+    const t = ${Number(mediaTime) || 0};
+    if (y > 0) window.scrollTo(0, y);
+    if (t > 0) {
+      const put = () => {
+        const videos = Array.from(document.querySelectorAll('video'))
+          .filter((v) => v.duration > 0)
+          .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
+        if (!videos[0]) return false;
+        videos[0].currentTime = t;
+        return true;
+      };
+      // 動画の枠は本文より後から出ることが多い。少しの間だけ待つ
+      if (!put()) {
+        let tries = 0;
+        const timer = setInterval(() => {
+          tries++;
+          if (put() || tries > 20) clearInterval(timer);
+        }, 500);
+      }
+    }
+  })()`;
+}
+
+/** そのタブが今どこを見ているかを読む。読めなければ 0 でよい */
+async function readPosition(tab) {
+  if (!tab || !tab.view || !tab.url || tab.url === 'about:blank') return { scrollY: 0, mediaTime: 0 };
+  try {
+    const got = await tab.view.executeJavaScript(READ_POSITION);
+    return { scrollY: (got && got.scrollY) || 0, mediaTime: (got && got.mediaTime) || 0 };
+  } catch {
+    // 読み込み中や移動の最中は読めない。その場合は位置を諦める
+    return { scrollY: 0, mediaTime: 0 };
+  }
+}
+
+/**
  * 開いているタブを控える。
  *
  * 移動のたびに書くと重いので少し待つ。閉じる瞬間に間に合わないことが
@@ -1481,14 +1559,24 @@ let sessionTimer = null;
 function rememberSession() {
   if (!browseState.restoreTabs) return;
   if (sessionTimer) clearTimeout(sessionTimer);
-  sessionTimer = setTimeout(() => {
+  sessionTimer = setTimeout(async () => {
     sessionTimer = null;
-    api.browse
-      .saveSession({
-        tabs: browseTabs.map((t) => ({ url: t.url, title: t.title })),
-        activeIndex: Math.max(0, browseTabs.indexOf(activeTab))
-      })
-      .catch(() => {});
+    const tabs = browseTabs.slice();
+    const active = Math.max(0, tabs.indexOf(activeTab));
+    const positions = await Promise.all(tabs.map((t) => readPosition(t)));
+    try {
+      await api.browse.saveSession({
+        tabs: tabs.map((t, i) => ({
+          url: t.url,
+          title: t.title,
+          scrollY: positions[i].scrollY,
+          mediaTime: positions[i].mediaTime
+        })),
+        activeIndex: active
+      });
+    } catch {
+      /* 控えられなくても、次に開けなくなるだけ */
+    }
   }, 1200);
 }
 

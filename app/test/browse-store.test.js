@@ -187,7 +187,7 @@ function freshStore() {
   check('最初は何も無い', store.lastSession() === null);
   store.saveSession(
     [
-      { url: 'https://a.example/', title: 'A' },
+      { url: 'https://a.example/', title: 'A', scrollY: 820.456, mediaTime: 93.7 },
       { url: 'about:blank', title: '' },
       { url: 'https://b.example/', title: 'B' }
     ],
@@ -197,11 +197,26 @@ function freshStore() {
   check('白紙のタブは覚えない', back.tabs.length === 2, back.tabs);
   check('順番どおり', back.tabs[0].url === 'https://a.example/' && back.tabs[1].url === 'https://b.example/');
   check('選んでいたタブが範囲内に収まる', back.activeIndex === 1);
+  check('見ていた縦の位置を覚える', back.tabs[0].scrollY === 820.46, back.tabs[0].scrollY);
+  check('動画の再生位置を覚える', back.tabs[0].mediaTime === 93.7, back.tabs[0].mediaTime);
+  check('位置が無ければ 0', back.tabs[1].scrollY === 0 && back.tabs[1].mediaTime === 0);
   check(
-    '中身は URL と題だけ',
-    Object.keys(back.tabs[0]).sort().join(',') === 'title,url',
-    '見ていたページの中身をディスクに残さない'
+    '持つのは URL・題と見ていた位置だけ',
+    Object.keys(back.tabs[0]).sort().join(',') === 'mediaTime,scrollY,title,url',
+    'フォームに入れた文字は持たない'
   );
+
+  store.saveSession([
+    { url: 'https://c.example/', scrollY: -5, mediaTime: Number.POSITIVE_INFINITY },
+    { url: 'https://d.example/', scrollY: 'あ', mediaTime: 1e99 }
+  ]);
+  const odd = store.lastSession();
+  check('負の位置は 0 にする', odd.tabs[0].scrollY === 0);
+  check('数でない値は 0 にする', odd.tabs[1].scrollY === 0);
+  check('桁違いの値は丸める', odd.tabs[0].mediaTime === 0 && odd.tabs[1].mediaTime === 1e7, [
+    odd.tabs[0].mediaTime,
+    odd.tabs[1].mediaTime
+  ]);
 
   store.saveSession(
     Array.from({ length: store.MAX_SESSION_TABS + 5 }, (_, i) => ({ url: `https://s${i}.example/` })),

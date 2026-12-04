@@ -185,18 +185,33 @@ function clearHistory() {
 /** 覚えておくタブの数の上限。設定の上限より多く持っても使えない */
 const MAX_SESSION_TABS = 12;
 
+/** 控えておく位置の上限。桁違いの値を書かせない */
+const MAX_POSITION = 1e7;
+
+function position(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(Math.round(n * 100) / 100, MAX_POSITION);
+}
+
 /**
  * 終了時に開いていたタブを控える。
  *
- * 中身（ページの状態やフォームの入力）は持たない。URL と題だけにする。
- * 開き直したときに同じページが出れば用は足りるし、見ていたページの
- * 中身をディスクに残さないほうが、後から見られたときの害が小さい。
+ * 持つのは URL・題と、ページのどこを見ていたか（縦の位置と動画の再生
+ * 位置）だけ。フォームに入れた文字は持たない。書きかけの文章や
+ * パスワードがそのままディスクに残ることになり、開き直しの便利さに
+ * 見合わない。
  */
 function saveSession(tabs, activeIndex = 0) {
   const list = (Array.isArray(tabs) ? tabs : [])
     .filter((t) => t && !skip(t.url))
     .slice(0, MAX_SESSION_TABS)
-    .map((t) => ({ url: t.url, title: String(t.title || '') }));
+    .map((t) => ({
+      url: t.url,
+      title: String(t.title || ''),
+      scrollY: position(t.scrollY),
+      mediaTime: position(t.mediaTime)
+    }));
   const store = load();
   store.session = list.length ? { tabs: list, activeIndex: Math.max(0, Math.min(activeIndex, list.length - 1)) } : null;
   saveLater();

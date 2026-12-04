@@ -8,7 +8,8 @@ anything not yet tagged lives under Unreleased.
 ### Added
 
 - Bookmarks bar under the address field, toggled with Ctrl+Shift+B
-- Optional session restore: reopen the previous tabs on the next launch (off by default)
+- Optional session restore: reopen the previous tabs on the next launch, back at the
+  scroll offset and video playback position they were left at (off by default)
 - History entries are now removed one at a time; removing every entry with the same URL
   is opt-in
 - In-app release notes: after an update, the app lists what changed and how to use it
