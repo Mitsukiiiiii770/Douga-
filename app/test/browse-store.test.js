@@ -195,6 +195,26 @@ function freshStore() {
   );
   check('同じ URL が残っていない', store.history().some((h) => h.url === 'https://a.example/x') === false);
 
+  group('まとめて消すときは「同じページ」で揃える');
+  freshStore();
+  store.addHistory({ url: 'https://www.google.com/search?q=twitch&ei=1&sca_esv=a' });
+  store.addHistory({ url: 'https://www.twitch.tv/?lang=ja' });
+  store.addHistory({ url: 'https://www.google.com/search?q=twitch&ei=2&sca_esv=b' });
+  const search = store.history().find((h) => h.url.includes('search'));
+  check(
+    '計測用の付け足しが違っても消える',
+    store.removeHistory({ url: search.url, id: search.id, at: search.at }, { allMatching: true }) === 2,
+    '文字の一致だけで消すと、設定を入れても何も起きないように見える'
+  );
+  check('関係ないページは残る', store.history().length === 1 && store.history()[0].url.includes('twitch.tv'));
+
+  freshStore();
+  store.addHistory({ url: 'https://y.example/watch?v=1' });
+  store.addHistory({ url: 'https://y.example/watch?v=2' });
+  const one = store.history().find((h) => h.url.endsWith('v=1'));
+  store.removeHistory({ url: one.url, id: one.id, at: one.at }, { allMatching: true });
+  check('中身が違うものは巻き込まない', store.history().length === 1, store.history().map((h) => h.url));
+
   freshStore();
   store.addHistory({ url: 'https://old.example/1' });
   check('URL だけ渡す古い呼び方でも消える', store.removeHistory('https://old.example/1') === 1);

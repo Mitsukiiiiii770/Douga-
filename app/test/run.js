@@ -33,6 +33,7 @@ const suites = [
   'search.test.js',
   'adblock.test.js',
   'ad-skip.test.js',
+  'url-key.test.js',
   'preload.test.js',
   'clipboard.test.js',
   'extension.test.js',

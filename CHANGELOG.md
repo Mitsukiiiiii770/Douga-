@@ -11,8 +11,11 @@ anything not yet tagged lives under Unreleased.
   bookmarks reorder by drag in both the bar and the list
 - Optional session restore: reopen the previous tabs on the next launch, back at the
   scroll offset and video playback position they were left at (off by default)
-- History entries are now removed one at a time; removing every entry with the same URL
-  is opt-in
+- History entries are now removed one at a time; removing every entry for the same page
+  is opt-in. "Same page" ignores tracking parameters (utm_*, gclid, Google's sca_esv/ei
+  and so on) and the fragment, so the option actually groups real-world URLs — matching
+  on the exact string almost never fired. Duplicate-download detection uses the same
+  rule
 - In-stream ad skipping for the built-in browser. Host filtering cannot help here:
   some sites stream the ad from the same origin as the video, so blocking that origin
   blocks the video too. A page-side check reads the player's own ad marker instead,

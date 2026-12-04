@@ -8,6 +8,7 @@ const { app } = require('electron');
 const engine = require('./engine');
 const hls = require('./hls');
 const postprocess = require('./postprocess');
+const { urlKey } = require('../shared/url-key');
 const diagnostics = require('./diagnostics');
 const cookies = require('./cookies');
 const foldering = require('../shared/foldering');
@@ -18,14 +19,9 @@ const ACTIVE_STATUSES = ['queued', 'downloading', 'processing', 'enhancing'];
 
 /** 照合用に URL を揃える。見た目の違いで別物扱いにしないため */
 function normalizeForCompare(url) {
-  try {
-    const parsed = new URL(String(url));
-    // 断片はページ内の位置なので、同じ動画を指す
-    parsed.hash = '';
-    return parsed.toString().replace(/\/$/, '').toLowerCase();
-  } catch {
-    return String(url || '').trim().toLowerCase();
-  }
+  // どこから来たかを示す付け足しは中身に関わらない。
+  // 付け足しの違いで別物と見なすと、同じ動画を二度落としても気付けない
+  return urlKey(url);
 }
 
 /** 履歴として残す完了済みジョブの上限 */

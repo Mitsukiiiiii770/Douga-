@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
+const { urlKey } = require('../shared/url-key');
 
 /** 覚えておく履歴の上限 */
 const MAX_HISTORY = 2000;
@@ -141,9 +142,13 @@ function history({ query = '', limit = 200 } = {}) {
 /**
  * 履歴から消す。
  *
- * 既定では押した 1 件だけ消す。同じ URL をまとめて消すほうが便利な
- * 場面もあるが、まとめて消すのが既定だと「1 件だけ消したい」が
- * できない。消しすぎは戻せないので、狭いほうを既定にする。
+ * 既定では押した 1 件だけ消す。消しすぎは戻せないので、狭いほうを
+ * 既定にする。
+ *
+ * まとめて消すときは、文字として同じ URL ではなく「同じページ」で
+ * 揃える。検索結果や広告から辿った先には計測用の付け足しが混ざり、
+ * 文字としては全部別物になる。文字の一致で消すと、設定を入れても
+ * 何も起きないように見える。
  *
  * @param {string|{url?:string, id?:string, at?:number}} target
  * @param {{allMatching?: boolean}} [options]
@@ -156,7 +161,8 @@ function removeHistory(target, { allMatching = false } = {}) {
 
   if (allMatching || (!info.id && info.at == null)) {
     // 印の無い古い履歴は URL でしか指せない
-    store.history = store.history.filter((item) => item.url !== info.url);
+    const key = urlKey(info.url);
+    store.history = store.history.filter((item) => urlKey(item.url) !== key);
   } else {
     let dropped = false;
     store.history = store.history.filter((item) => {
