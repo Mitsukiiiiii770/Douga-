@@ -110,9 +110,8 @@ contextBridge.exposeInMainWorld('douga', {
     openFolder: () => ipcRenderer.invoke('update:openFolder'),
     createShortcut: () => ipcRenderer.invoke('shell:createShortcut'),
     // 更新で変わった点
-    notes: () => ipcRenderer.invoke('release:notes'),
+    notes: (options) => ipcRenderer.invoke('release:notes', options),
     markNotesSeen: () => ipcRenderer.invoke('release:markSeen'),
-    showNotesAgain: () => ipcRenderer.invoke('release:showAgain'),
     versions: () => ipcRenderer.invoke('update:versions'),
     restore: (name) => ipcRenderer.invoke('update:restore', name),
     patches: () => ipcRenderer.invoke('update:patches'),

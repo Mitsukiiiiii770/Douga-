@@ -1800,35 +1800,49 @@ $('browse-capture').addEventListener('click', captureCurrentTab);
  * 機能を足しても、どこにあるか分からなければ無いのと同じ。
  * 何ができるようになったかと、どこを押せば使えるかを並べる。
  */
-async function showWhatsNew() {
+async function showWhatsNew(options = {}) {
   let info;
   try {
-    info = await api.update.notes();
+    info = await api.update.notes(options);
   } catch {
-    return;
+    return false;
   }
-  if (!info || !info.entries.length) return;
+  const groups = (info && info.groups) || [];
+  const count = groups.reduce((sum, g) => sum + g.entries.length, 0);
+  if (!count) {
+    $('whats-new').hidden = true;
+    return false;
+  }
 
-  // 版の番号は出さない。ソースのまま更新していると番号が動かず、
-  // 毎回同じ番号が並んで何も伝えない
+  // 読み直しのときは「前回から」ではない。見出しと中身が食い違うと、
+  // 読む側はどちらを信じればよいか分からなくなる
   $('whats-new-title').textContent =
-    info.entries.length === 1 ? '前回から変わった点' : `前回から変わった点（${info.entries.length} 件）`;
+    info.mode === 'all'
+      ? `バージョン ${info.version} の更新内容（${count} 件）`
+      : `前回から変わった点（${count} 件）`;
+
   const list = $('whats-new-list');
   list.innerHTML = '';
-  for (const entry of info.entries) {
-    const item = document.createElement('li');
-    item.appendChild(textNode('strong', entry.what));
-    item.appendChild(document.createElement('br'));
-    item.appendChild(textNode('span', entry.how, 'muted'));
-    list.appendChild(item);
+  for (const group of groups) {
+    // 複数の版にまたがるときだけ、どの版の分か分かるようにする
+    if (groups.length > 1) {
+      list.appendChild(textNode('li', `バージョン ${group.version}`, 'notes-version'));
+    }
+    for (const entry of group.entries) {
+      const item = document.createElement('li');
+      item.appendChild(textNode('strong', entry.what));
+      item.appendChild(document.createElement('br'));
+      item.appendChild(textNode('span', entry.how, 'muted'));
+      list.appendChild(item);
+    }
   }
   $('whats-new').hidden = false;
+  return true;
 }
 
 $('notes-again').addEventListener('click', async () => {
-  await api.update.showNotesAgain();
-  await showWhatsNew();
-  showTab('download');
+  const shown = await showWhatsNew({ all: true });
+  if (shown) showTab('download');
 });
 
 $('whats-new-close').addEventListener('click', async () => {

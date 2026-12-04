@@ -111,12 +111,42 @@ const NOTES = {
 
 /** その版の覚書。無ければ空 */
 function notesFor(version) {
-  return NOTES[String(version || '')] || [];
+  const key = String(version || '');
+  return (NOTES[key] || []).map((entry) => ({ ...entry, version: key }));
 }
 
-/** 全ての項目。版をまたいで 1 本につなぐ */
+/**
+ * 全ての項目。どの版のものかを添えて 1 本につなぐ。
+ *
+ * 新しい版が先。並べて出したとき、今回の分が上に来る。
+ */
 function allNotes() {
-  return Object.values(NOTES).flat();
+  return Object.keys(NOTES)
+    .sort(compareVersion)
+    .reverse()
+    .flatMap((version) => NOTES[version].map((entry) => ({ ...entry, version })));
+}
+
+/** 0.10.0 が 0.9.0 より新しいことを数で比べる。文字の並びでは逆になる */
+function compareVersion(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
+
+/** 版ごとにまとめる。出す側が見出しを付けられるように */
+function groupByVersion(entries) {
+  const groups = [];
+  for (const entry of entries || []) {
+    const last = groups[groups.length - 1];
+    if (last && last.version === entry.version) last.entries.push(entry);
+    else groups.push({ version: entry.version, entries: [entry] });
+  }
+  return groups;
 }
 
 function idsOf(entries) {
@@ -136,4 +166,4 @@ function unseen(entries, seen) {
   return (entries || []).filter((e) => e && !known.has(e.id));
 }
 
-module.exports = { NOTES, notesFor, allNotes, idsOf, unseen };
+module.exports = { NOTES, notesFor, allNotes, groupByVersion, compareVersion, idsOf, unseen };

@@ -689,12 +689,15 @@ ipcMain.handle('update:choosePatchDir', async () => {
  * 利用者から見れば何も出ないまま印だけ付き、二度と出なくなる。
  * 多い分には一度閉じれば済むが、出ないものは取り戻せない。
  */
-ipcMain.handle('release:notes', () => {
-  const all = releaseNotes.allNotes();
-  return {
-    version: app.getVersion(),
-    entries: releaseNotes.unseen(all, settings.get().seenNotes)
-  };
+ipcMain.handle('release:notes', (_event, options = {}) => {
+  const version = app.getVersion();
+  // 読み直すときは今の版の分だけ。これまでの全部を並べても、
+  // 「前回から変わった点」を知りたい人の役には立たない
+  if (options && options.all) {
+    return { version, mode: 'all', groups: releaseNotes.groupByVersion(releaseNotes.notesFor(version)) };
+  }
+  const fresh = releaseNotes.unseen(releaseNotes.allNotes(), settings.get().seenNotes);
+  return { version, mode: 'new', groups: releaseNotes.groupByVersion(fresh) };
 });
 
 ipcMain.handle('release:markSeen', () => {
@@ -702,11 +705,7 @@ ipcMain.handle('release:markSeen', () => {
   return true;
 });
 
-/** 閉じたあとで読み直したいとき。印を外して全部出し直す */
-ipcMain.handle('release:showAgain', () => {
-  settings.set({ seenNotes: [] });
-  return releaseNotes.allNotes().length;
-});
+
 
 ipcMain.handle('update:version', () => ({
   app: app.getVersion(),

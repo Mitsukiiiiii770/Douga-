@@ -39,6 +39,23 @@ const notes = require('../src/shared/release-notes');
     notes.unseen(all, [...ids, 'どこにも無い印']).length === 0
   );
 
+  group('版ごとにまとめる');
+  const groups = notes.groupByVersion(all);
+  check('版の数だけまとまる', groups.length === Object.keys(notes.NOTES).length, groups.map((g) => g.version));
+  check('新しい版が先', notes.compareVersion(groups[0].version, groups[groups.length - 1].version) > 0, groups[0].version);
+  check(
+    '件数が合う',
+    groups.reduce((n, g) => n + g.entries.length, 0) === all.length
+  );
+  check('全ての項目が版を持つ', all.every((e) => e.version), all.filter((e) => !e.version).map((e) => e.id));
+  check('1 件だけでもまとまる', notes.groupByVersion([all[0]]).length === 1);
+  check('空なら空', notes.groupByVersion([]).length === 0);
+
+  group('版の新旧を数で比べる');
+  check('0.10.0 は 0.9.0 より新しい', notes.compareVersion('0.10.0', '0.9.0') > 0, '文字の並びでは逆になる');
+  check('同じなら 0', notes.compareVersion('1.2.3', '1.2.3') === 0);
+  check('桁数が違っても比べられる', notes.compareVersion('1.2', '1.2.1') < 0);
+
   group('黙って既読にしない');
   check(
     '記録が無ければ全部出す',

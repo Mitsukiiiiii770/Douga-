@@ -893,3 +893,19 @@ input[type="number"] {
 .bookmark-chip:hover {
   background: rgba(255, 255, 255, 0.13);
 }
+
+/* 更新内容の版の見出し */
+.whats-new .notes-version {
+  list-style: none;
+  margin-left: -18px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 8px;
+}
+.whats-new .notes-version:first-child {
+  margin-top: 0;
+  border-top: none;
+  padding-top: 0;
+}
