@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification } = require('electron');
 
 const settings = require('./settings');
 const binaries = require('./binaries');
@@ -146,7 +146,52 @@ bridge.on('paired', (client) => send('bridge:paired', client));
 
 /* ---------------- キュー ---------------- */
 
-queue.on('update', (job) => send('job:update', job));
+/**
+ * 終わったことを知らせる。
+ *
+ * 高画質化は長さによっては数時間かかる。画面を見ながら待つ人はいないので、
+ * 終わったときだけ気づけるようにする。
+ *
+ * 画面が前に出ているときは出さない。見えているものを重ねて知らせない。
+ */
+const notified = new Set();
+
+function notifyDone(job) {
+  if (!settings.get().notifyOnComplete) return;
+  if (!['completed', 'error'].includes(job.status)) return;
+  if (notified.has(job.id)) return;
+  notified.add(job.id);
+  // 際限なく増やさない
+  if (notified.size > 200) notified.delete(notified.values().next().value);
+
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return;
+  if (!Notification.isSupported()) return;
+
+  try {
+    const done = job.status === 'completed';
+    const note = new Notification({
+      title: done ? 'ダウンロードが完了しました' : 'ダウンロードに失敗しました',
+      body: job.title || job.url || '',
+      silent: !done
+    });
+    // 押したらアプリを前に出す。押さなければ何も起きない
+    note.on('click', () => {
+      focusWindow();
+      if (done && job.filePath) shell.showItemInFolder(job.filePath);
+    });
+    note.show();
+  } catch {
+    /* 通知が出せない環境でも、ダウンロード自体には影響させない */
+  }
+}
+
+queue.on('update', (job) => {
+  notifyDone(job);
+  send('job:update', job);
+});
+
+// 同じものを前に落としていないか
+ipcMain.handle('job:findPrevious', (_event, url) => queue.findPrevious(url));
 queue.on('removed', (id) => send('job:removed', id));
 
 /* ---------------- IPC ---------------- */

@@ -88,7 +88,124 @@ function showTab(name) {
 
 /* ---------------- 解析 ---------------- */
 
+/**
+ * 同じものを前に落としていたら知らせる。
+ * 止めはしない。別の画質で取り直したいこともある。
+ */
+async function showDuplicateNote(url) {
+  const note = $('duplicate-note');
+  note.hidden = true;
+  if (!url) return;
+  const previous = await api.jobs.findPrevious(url);
+  if (!previous) return;
+
+  const when = previous.finishedAt
+    ? new Date(previous.finishedAt).toLocaleDateString('ja-JP')
+    : null;
+  note.innerHTML = '';
+  note.appendChild(
+    textNode(
+      'span',
+      `これは${when ? ` ${when} に` : '以前'}取り込んでいます。` +
+        (previous.exists ? '' : '（保存先には見当たりません）')
+    )
+  );
+  if (previous.exists && previous.filePath) {
+    const open = textNode('button', 'その場所を開く', 'small ghost');
+    open.addEventListener('click', () => api.shell.showItem(previous.filePath));
+    note.appendChild(open);
+  }
+  note.hidden = false;
+}
+
 $('probe-btn').addEventListener('click', () => probe($('url-input').value.trim()));
+
+/* ---------------- まとめて追加 ---------------- */
+
+/**
+ * 複数の URL を順に取り込む。
+ *
+ * 1 本ずつ貼って押すのは手間なので、まとめて渡せるようにする。
+ * 画質は選ばせず最高画質にする。選ばせるなら 1 本ずつと変わらない。
+ */
+function parseBulk(text) {
+  return [
+    ...new Set(
+      String(text || '')
+        .split(/[\s,]+/)
+        .map((line) => line.trim())
+        .filter((line) => /^https?:\/\//i.test(line))
+    )
+  ];
+}
+
+$('bulk-open').addEventListener('click', () => {
+  const box = $('bulk-box');
+  box.hidden = !box.hidden;
+  if (!box.hidden) $('bulk-text').focus();
+});
+
+$('bulk-close').addEventListener('click', () => {
+  $('bulk-box').hidden = true;
+});
+
+$('bulk-run').addEventListener('click', async (event) => {
+  const urls = parseBulk($('bulk-text').value);
+  const status = $('bulk-status');
+  if (!urls.length) {
+    status.textContent = 'URL が見つかりません。';
+    return;
+  }
+
+  const button = event.currentTarget;
+  button.disabled = true;
+  let added = 0;
+  const failed = [];
+
+  for (const [index, url] of urls.entries()) {
+    status.textContent = `${index + 1} / ${urls.length} 件目を解析中…`;
+    try {
+      await probe(url);
+      if (!state.info) {
+        failed.push(url);
+        continue;
+      }
+      // 画質は選ばせない。最高画質で取り込む
+      await api.jobs.add({
+        url: state.info.url,
+        pageUrl: url,
+        title: state.info.title,
+        titleSource: state.info.titleSource || null,
+        source: state.info.source || null,
+        cookieHeader: state.info.cookieHeader || null,
+        thumbnail: state.info.thumbnail,
+        duration: state.info.duration,
+        formats: state.info.formats,
+        formatId: null,
+        mode: 'best',
+        audioFormat: $('audio-select').value,
+        subtitles: $('opt-subs').checked,
+        thumbnailEmbed: $('opt-thumb').checked,
+        qualityLabel: '最高画質',
+        headers: state.headers,
+        cookieFile: state.cookieFile
+      });
+      added++;
+    } catch {
+      failed.push(url);
+    }
+  }
+
+  button.disabled = false;
+  status.textContent =
+    `${added} 件を追加しました。` + (failed.length ? `${failed.length} 件は解析できませんでした。` : '');
+  if (added) {
+    $('bulk-text').value = failed.join('\n');
+    showTab('queue');
+  }
+});
+
+$('queue-filter').addEventListener('input', applyQueueFilter);
 
 /**
  * 解析できなかったページをアプリ内ブラウザで開く。
@@ -127,6 +244,9 @@ async function probe(url, extra = {}) {
 
   state.probeId = uuid();
   state.headers = extra.headers || {};
+  // 保存先の分け方に使う。解析の途中でマニフェストへ落ちても、
+  // 元のページで分けたい
+  state.probedUrl = url;
 
   // 取り込み経路から渡されていなければ、アプリ内ブラウザが持っている
   // Cookie を自動で使う。年齢確認だけ通してあるサイトは、
@@ -168,6 +288,9 @@ async function probe(url, extra = {}) {
   }
 
   state.cookieFile = response.cookieFile || null;
+
+  // 前に落としていないか。溜まるほど「これ前に落としたかも」が起きる
+  showDuplicateNote(state.probedUrl).catch(() => {});
 
   // ページ URL 以外に切り替わった場合は、何を使ったのか黙らずに伝える
   if (response.usedUrl && response.usedUrl !== url) {
@@ -312,6 +435,7 @@ $('add-btn').addEventListener('click', () => {
 
   api.jobs.add({
     url: state.info.url,
+    pageUrl: state.probedUrl || state.info.url,
     title: edited ? typed : state.info.title,
     titleSource: edited ? 'user' : state.info.titleSource || null,
     // 'hls' なら ffmpeg 経路で取得する
@@ -412,6 +536,27 @@ async function runSample(job, button) {
   }
 }
 
+/**
+ * キューの絞り込み。
+ * 履歴が溜まると目当てのものを探せなくなるので、題名と URL で絞る。
+ */
+function applyQueueFilter() {
+  const needle = $('queue-filter').value.trim().toLowerCase();
+  let shown = 0;
+  for (const job of state.jobs.values()) {
+    const li = document.getElementById(`job-${job.id}`);
+    if (!li) continue;
+    const hit =
+      !needle ||
+      (job.title || '').toLowerCase().includes(needle) ||
+      (job.url || '').toLowerCase().includes(needle);
+    li.hidden = !hit;
+    if (hit) shown++;
+  }
+  const empty = $('queue-empty');
+  if (empty) empty.hidden = shown > 0 || state.jobs.size === 0;
+}
+
 function renderJob(job) {
   let li = document.getElementById(`job-${job.id}`);
   if (!li) {
@@ -421,6 +566,8 @@ function renderJob(job) {
     $('job-list').prepend(li);
   }
   li.className = `job is-${job.status}`;
+  // 絞り込み中に新しいものが現れても、条件から外れていれば出さない
+  if ($('queue-filter').value.trim()) applyQueueFilter();
 
   const statusText = {
     queued: '待機中',
@@ -577,6 +724,21 @@ async function loadSettings() {
   $('post-custom').value = s.postProcessCustom || '';
   $('keep-original').checked = s.keepOriginalAfterEnhance !== false;
   renderPostNote();
+  $('limit-rate').value = s.limitRate || '';
+  $('notify-complete').checked = s.notifyOnComplete !== false;
+
+  const patterns = api.settings.folderPatterns();
+  const select = $('folder-pattern');
+  if (!select.options.length) {
+    for (const item of patterns) {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.label;
+      select.appendChild(option);
+    }
+  }
+  select.value = s.folderPattern || '';
+
   $('bridge-port').value = s.bridgePort;
   $('bridge-enabled').checked = s.bridgeEnabled;
   $('accept-cookies').checked = s.acceptCookies;
@@ -656,6 +818,18 @@ for (const [id, key, cast] of [
 $('bridge-enabled').addEventListener('change', async (event) => {
   await api.settings.set({ bridgeEnabled: event.target.checked });
   await loadSettings();
+});
+
+$('limit-rate').addEventListener('change', async (event) => {
+  await api.settings.set({ limitRate: event.target.value.trim() });
+});
+
+$('folder-pattern').addEventListener('change', async (event) => {
+  await api.settings.set({ folderPattern: event.target.value });
+});
+
+$('notify-complete').addEventListener('change', async (event) => {
+  await api.settings.set({ notifyOnComplete: event.target.checked });
 });
 
 $('accept-cookies').addEventListener('change', async (event) => {

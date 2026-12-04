@@ -210,5 +210,44 @@ const formats = [
     }).map((f) => f.kind).join(',') === 'video,audio'
   );
 
+  group('速度の上限');
+  const capped = engine
+    .buildDownloadArgs({ url: 'https://x/v', outDir: '/out' }, { downloadDir: '/out', limitRate: '2M' })
+    .join(' ');
+  check('yt-dlp に渡す', capped.includes('--limit-rate 2M'), capped);
+
+  const uncapped = engine
+    .buildDownloadArgs({ url: 'https://x/v', outDir: '/out' }, { downloadDir: '/out', limitRate: '' })
+    .join(' ');
+  check('空なら付けない', !uncapped.includes('--limit-rate'), '既定は無制限');
+  check(
+    '指定が無くても付けない',
+    !engine.buildDownloadArgs({ url: 'https://x/v', outDir: '/out' }, { downloadDir: '/out' }).includes('--limit-rate')
+  );
+
+  // aria2c は yt-dlp の --limit-rate に従わないので、別途渡す必要がある
+  const binariesMod = require('../src/main/binaries');
+  const realAria2 = binariesMod.aria2c;
+  binariesMod.aria2c = () => '/bin/aria2c';
+  const ariaCapped = engine
+    .buildDownloadArgs(
+      { url: 'https://x/v', outDir: '/out' },
+      { downloadDir: '/out', useAria2: true, limitRate: '2M' }
+    )
+    .join(' ');
+  check(
+    'aria2c にも伝える',
+    /--max-overall-download-limit=2M/.test(ariaCapped),
+    'yt-dlp の指定には従わないため'
+  );
+  const ariaFree = engine
+    .buildDownloadArgs(
+      { url: 'https://x/v', outDir: '/out' },
+      { downloadDir: '/out', useAria2: true }
+    )
+    .join(' ');
+  check('上限が無ければ付けない', !/max-overall-download-limit/.test(ariaFree), ariaFree);
+  binariesMod.aria2c = realAria2;
+
   done('quality');
 })();

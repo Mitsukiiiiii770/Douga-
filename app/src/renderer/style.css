@@ -751,3 +751,21 @@ input[type="number"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* まとめて追加 */
+.bulk {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.bulk textarea {
+  width: 100%;
+  margin-bottom: 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+#queue-filter {
+  min-width: 200px;
+}

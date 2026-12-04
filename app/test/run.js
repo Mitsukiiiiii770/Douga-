@@ -27,6 +27,7 @@ const suites = [
   'outpath.test.js',
   'browse.test.js',
   'browse-store.test.js',
+  'foldering.test.js',
   'search.test.js',
   'adblock.test.js',
   'preload.test.js',

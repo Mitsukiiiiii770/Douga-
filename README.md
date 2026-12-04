@@ -42,7 +42,8 @@ that play video inline in a timeline.
   plus Real-ESRGAN if you install it. A **10-second preview** lets you judge the result
   before committing to a multi-hour encode
 - **Faster downloads** with aria2c when it is present
-- **Resumable queue** that survives a restart
+- **Resumable queue** that survives a restart, with filtering, bulk URL input,
+  duplicate warnings and optional per-site or per-date folders
 - **Clipboard watch** — copy a video URL anywhere and the app offers to fetch it
 - **Self-updating** — it pulls new source from this repository on launch
 - **Detection log** — when a site fails, export exactly what was seen and why each URL

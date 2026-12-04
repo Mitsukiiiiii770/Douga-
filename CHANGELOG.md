@@ -7,6 +7,13 @@ anything not yet tagged lives under Unreleased.
 
 ### Added
 
+- Duplicate detection — warns when a URL has already been downloaded, with a link to
+  the existing file
+- Desktop notification when a download or post-processing run finishes
+- Bulk input: paste several URLs and queue them all at best quality
+- Optional save-folder organisation by site and/or date
+- Queue filtering by title or URL
+- Download speed limit, honoured by both yt-dlp and aria2c
 - Windows installer, built and published from CI on a `v*` tag — no Windows machine
   needed to cut a release
 - Self-update for installed builds, alongside the existing source-replacement updater

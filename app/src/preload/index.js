@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const loginBlocks = require('../shared/login-blocks');
 const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
+const foldering = require('../shared/foldering');
 
 /**
  * レンダラーに公開する API。nodeIntegration は無効なので、
@@ -20,6 +21,8 @@ contextBridge.exposeInMainWorld('douga', {
     get: () => ipcRenderer.invoke('settings:get'),
     set: (patch) => ipcRenderer.invoke('settings:set', patch),
     chooseDir: () => ipcRenderer.invoke('settings:chooseDir'),
+    // 保存先の分け方の選択肢
+    folderPatterns: () => foldering.PATTERNS,
     chooseBinary: (which) => ipcRenderer.invoke('settings:chooseBinary', which)
   },
   bridge: {
@@ -109,6 +112,7 @@ contextBridge.exposeInMainWorld('douga', {
     cancel: (id) => ipcRenderer.invoke('job:cancel', id),
     retry: (id) => ipcRenderer.invoke('job:retry', id),
     remove: (id) => ipcRenderer.invoke('job:remove', id),
+    findPrevious: (url) => ipcRenderer.invoke('job:findPrevious', url),
     clearFinished: () => ipcRenderer.invoke('job:clearFinished'),
     resumeInterrupted: () => ipcRenderer.invoke('job:resumeInterrupted'),
     onUpdate: listen('job:update'),

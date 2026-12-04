@@ -10,10 +10,23 @@ const hls = require('./hls');
 const postprocess = require('./postprocess');
 const diagnostics = require('./diagnostics');
 const cookies = require('./cookies');
+const foldering = require('../shared/foldering');
 const settings = require('./settings');
 
 /** 実行中とみなす状態。アプリ終了で中断されるのはこれら */
 const ACTIVE_STATUSES = ['queued', 'downloading', 'processing', 'enhancing'];
+
+/** 照合用に URL を揃える。見た目の違いで別物扱いにしないため */
+function normalizeForCompare(url) {
+  try {
+    const parsed = new URL(String(url));
+    // 断片はページ内の位置なので、同じ動画を指す
+    parsed.hash = '';
+    return parsed.toString().replace(/\/$/, '').toLowerCase();
+  } catch {
+    return String(url || '').trim().toLowerCase();
+  }
+}
 
 /** 履歴として残す完了済みジョブの上限 */
 const MAX_HISTORY = 200;
@@ -134,6 +147,33 @@ class Queue extends EventEmitter {
     return count;
   }
 
+  /**
+   * 同じものを前に落としていないか探す。
+   *
+   * 溜まってくるほど「これ前に落としたかも」が起きる。
+   * 二度落とすのは時間も容量も無駄なので、追加する前に知らせる。
+   *
+   * 照合は URL で行う。題は同じでも別物のことがあり、
+   * 別物を「落とし済み」と言うほうが害が大きい。
+   */
+  findPrevious(url) {
+    const key = normalizeForCompare(url);
+    if (!key) return null;
+    for (const job of this.jobs.values()) {
+      if (job.status !== 'completed') continue;
+      if (normalizeForCompare(job.url) !== key) continue;
+      return {
+        id: job.id,
+        title: job.title,
+        filePath: job.filePath || null,
+        // 消されていることもあるので、今あるかどうかも返す
+        exists: !!job.filePath && fs.existsSync(job.filePath),
+        finishedAt: job.finishedAt || job.addedAt || null
+      };
+    }
+    return null;
+  }
+
   add(spec) {
     const job = {
       id: crypto.randomUUID(),
@@ -154,7 +194,15 @@ class Queue extends EventEmitter {
       embedThumbnail: !!spec.thumbnailEmbed,
       headers: spec.headers || {},
       cookieFile: spec.cookieFile || null,
-      outDir: spec.outDir || settings.get().downloadDir,
+      // 設定に従ってサイトごと・日付ごとに分ける。
+      // 落とす時点で分けておかないと、溜まってからでは整理できない
+      outDir:
+        spec.outDir ||
+        foldering.resolveOutDir(settings.get().downloadDir, {
+          pattern: settings.get().folderPattern,
+          // 題材のページ。マニフェストへ落ちた場合でも元のページで分ける
+          pageUrl: spec.pageUrl || spec.url
+        }),
       qualityLabel: spec.qualityLabel || '',
       sourcePath: null,
       postProcessError: null,

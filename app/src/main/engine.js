@@ -117,6 +117,9 @@ function baseArgs({ headers, cookieFile, cfg: given } = {}) {
   if (cfg.concurrentFragments > 1) {
     args.push('--concurrent-fragments', String(cfg.concurrentFragments));
   }
+  // 速度の上限。他の通信を圧迫したくないとき用。
+  // 空なら何も付けない（制限なし）
+  if (cfg.limitRate) args.push('--limit-rate', String(cfg.limitRate));
   args.push(...tokenizeArgs(cfg.extraArgs));
   return args;
 }
@@ -776,7 +779,12 @@ function buildDownloadArgs(job, cfg, { pathFile } = {}) {
   if (aria2) {
     args.push('--downloader', aria2);
     // -x: 1 サーバーあたりの接続数 / -s: 分割数 / -k: 分割の最小単位
-    args.push('--downloader-args', `aria2c:-x${ARIA2_CONNECTIONS} -s${ARIA2_CONNECTIONS} -k1M`);
+    // aria2c は yt-dlp の --limit-rate に従わないので、別途渡す
+    const cap = cfg.limitRate ? ` --max-overall-download-limit=${cfg.limitRate}` : '';
+    args.push(
+      '--downloader-args',
+      `aria2c:-x${ARIA2_CONNECTIONS} -s${ARIA2_CONNECTIONS} -k1M${cap}`
+    );
   }
 
   if (job.mode === 'audio') {

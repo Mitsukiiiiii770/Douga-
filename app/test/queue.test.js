@@ -92,6 +92,50 @@ const queue = require('../src/main/queue');
   );
   check('ジョブを消すときは捨てる', /remove\(id\)[\s\S]{0,200}cookies\.remove/.test(source));
 
+  group('前に落としたものを見つける');
+  // 溜まるほど「これ前に落としたかも」が起きる。
+  // 二度落とすのは時間も容量も無駄なので、追加する前に知らせる
+  const { Queue } = queue;
+  const dup = new Queue();
+  dup.storePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'douga-dup-')), 'jobs.json');
+  // 走らせたくないので、取り出しを止めて状態だけ作る
+  dup.pump = () => {};
+
+  const first = dup.add({ url: 'https://site.example/watch?v=1', title: '動画' });
+  check('終わっていなければ見つけない', dup.findPrevious('https://site.example/watch?v=1') === null);
+
+  dup.jobs.get(first.id).status = 'completed';
+  dup.jobs.get(first.id).filePath = '/out/動画.mp4';
+  check('終わっていれば見つける', !!dup.findPrevious('https://site.example/watch?v=1'));
+  check(
+    '保存先も返す',
+    dup.findPrevious('https://site.example/watch?v=1').filePath === '/out/動画.mp4'
+  );
+  check(
+    '今あるかどうかも返す',
+    dup.findPrevious('https://site.example/watch?v=1').exists === false,
+    '消されていることもある'
+  );
+
+  check(
+    '断片の違いは同じものとみなす',
+    !!dup.findPrevious('https://site.example/watch?v=1#t=30'),
+    'ページ内の位置が違うだけで同じ動画'
+  );
+  check(
+    '末尾の / も同じ扱い',
+    !!dup.findPrevious('https://site.example/watch?v=1/'),
+    ''
+  );
+  check('別の動画は見つけない', dup.findPrevious('https://site.example/watch?v=2') === null);
+  check(
+    '題が同じでも URL が違えば別',
+    dup.findPrevious('https://other.example/watch?v=1') === null,
+    '別物を「落とし済み」と言うほうが害が大きい'
+  );
+  check('空でも落ちない', dup.findPrevious('') === null);
+  check('壊れた URL でも落ちない', dup.findPrevious('???') === null);
+
   done('queue');
 })().catch((err) => {
   console.error('例外:', err);

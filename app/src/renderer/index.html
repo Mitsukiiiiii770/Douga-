@@ -41,6 +41,7 @@
             autocomplete="off"
           />
           <button id="probe-btn" class="primary">解析</button>
+          <button id="bulk-open" class="ghost" title="複数の URL をまとめて追加">まとめて</button>
           <button id="probe-cancel" class="ghost" hidden>中止</button>
         </div>
 
@@ -54,6 +55,20 @@
           拡張機能からページを送ると、ここに自動で読み込まれます。
         </div>
 
+        <div class="bulk" id="bulk-box" hidden>
+          <p class="muted">
+            1 行に 1 つずつ URL を貼ってください。最高画質で順に取り込みます。
+          </p>
+          <textarea id="bulk-text" rows="5" spellcheck="false"
+            placeholder="https://example.com/video1&#10;https://example.com/video2"></textarea>
+          <div class="row">
+            <button id="bulk-run" class="primary">まとめて追加</button>
+            <button id="bulk-close" class="ghost">閉じる</button>
+            <span class="muted" id="bulk-status"></span>
+          </div>
+        </div>
+
+        <div class="notice" id="duplicate-note" hidden></div>
         <div class="notice error" id="probe-error" hidden></div>
         <div class="row">
           <button id="open-in-browser" class="ghost" hidden>
@@ -195,6 +210,7 @@
         <div class="queue-head">
           <h2>ダウンロードキュー</h2>
           <div class="row">
+            <input type="search" id="queue-filter" placeholder="題名や URL で絞り込み" spellcheck="false" />
             <button id="resume-interrupted" class="primary" hidden>中断したものを再開</button>
             <button id="clear-finished" class="ghost">完了したものを消す</button>
           </div>
@@ -384,6 +400,20 @@
 
         <div class="setting-group">
           <h3>ダウンロード動作</h3>
+          <div class="row">
+            <label class="field">
+              <span>速度の上限（空なら無制限）</span>
+              <input type="text" id="limit-rate" placeholder="例: 2M" spellcheck="false" />
+            </label>
+            <label class="field">
+              <span>保存先の分け方</span>
+              <select id="folder-pattern"></select>
+            </label>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="notify-complete" />
+            <span>終わったら通知する</span>
+          </label>
           <div class="row">
             <label class="field">
               <span>同時ダウンロード数</span>

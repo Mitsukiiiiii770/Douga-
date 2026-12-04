@@ -21,6 +21,12 @@ const DEFAULTS = {
   maxHeight: 0,
   acceptCookies: true,
   extraArgs: '',
+  // 取得の速度上限。'2M' のように書く。空なら制限しない
+  limitRate: '',
+  // 保存先の分け方。'' / 'site' / 'date' / 'site/date'
+  folderPattern: '',
+  // 終わったときに Windows の通知を出す
+  notifyOnComplete: true,
   // ダウンロード後の高画質化。既定は無効（再エンコードに時間がかかるため）
   postProcess: 'none',
   postProcessCustom: '',
