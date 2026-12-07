@@ -28,6 +28,8 @@ const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
 const adSkip = require('../shared/ad-skip');
 const danmaku = require('../shared/danmaku');
+const widgets = require('../shared/widgets');
+const home = require('./home');
 const releaseNotes = require('../shared/release-notes');
 const diagnostics = require('./diagnostics');
 const update = require('./update');
@@ -192,7 +194,14 @@ bridge.on('capture', (capture) => {
 
 // アプリ内ブラウザからの知らせ。
 // これまで転送しておらず、画面側は定期取得で代用していた
-browse.on('update', (state) => send('browse:update', state));
+browse.on('update', (state) => {
+  send('browse:update', state);
+  // 見付けただけで落とさないことは多い。後から探せるように控える
+  const real = (state.candidates || []).filter((c) => !c.noise);
+  if (real.length && state.pageUrl) {
+    browseStore.seeVideo({ url: state.pageUrl, title: state.pageTitle || '' });
+  }
+});
 browse.on('download', (info) => send('browse:download', info));
 
 bridge.on('status', (status) => send('bridge:status', status));
@@ -876,6 +885,46 @@ ipcMain.handle('engine:cancelProbe', (_event, id) => {
 });
 
 ipcMain.handle('job:list', () => queue.list());
+
+/* ---------------- ダウンロードタブの札 ---------------- */
+
+ipcMain.handle('home:types', () => widgets.TYPES);
+
+ipcMain.handle('home:layout', () => {
+  const saved = settings.get().homeLayout;
+  // まだ決めていなければ既定の並び。空の配列は「全部外した」なので尊重する
+  return saved === null || saved === undefined
+    ? widgets.defaultLayout()
+    : widgets.normalizeLayout(saved);
+});
+
+ipcMain.handle('home:setLayout', (_event, layout) => {
+  const next = widgets.normalizeLayout(layout);
+  settings.set({ homeLayout: next });
+  return next;
+});
+
+ipcMain.handle('home:data', (_event, types) => home.collect(types || [], queue.list()));
+
+ipcMain.handle('home:setNote', (_event, text) => {
+  settings.set({ homeNote: String(text == null ? '' : text).slice(0, 4000) });
+  return true;
+});
+
+ipcMain.handle('home:setLinks', (_event, links) => {
+  const list = (Array.isArray(links) ? links : [])
+    .map((item) => ({
+      name: String((item && item.name) || '').slice(0, 40),
+      url: String((item && item.url) || '').slice(0, 2000)
+    }))
+    .filter((item) => item.url)
+    .slice(0, 30);
+  settings.set({ homeLinks: list });
+  return list;
+});
+
+/** 見付けたが落としていないページ。札に出す */
+ipcMain.handle('home:forgetSeen', (_event, url) => browseStore.forgetSeenVideo(url));
 ipcMain.handle('job:add', (_event, spec) => queue.add(spec));
 ipcMain.handle('job:cancel', (_event, id) => queue.cancel(id));
 ipcMain.handle('job:retry', (_event, id) => queue.retry(id));

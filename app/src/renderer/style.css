@@ -922,3 +922,179 @@ input[type="number"] {
   gap: 8px 14px;
   margin: 4px 0 10px 24px;
 }
+
+/* ダウンロードタブの札 */
+.home {
+  margin-top: 14px;
+}
+.home-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  min-height: 26px;
+}
+.home-picker {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.home-picker p {
+  margin: 0 0 8px;
+}
+.home-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.home-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  color: inherit;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.home-choice:hover {
+  border-color: var(--accent);
+}
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.home-card {
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.home-card.is-full {
+  grid-column: 1 / -1;
+}
+.home-cards.is-editing .home-card {
+  cursor: grab;
+  border-style: dashed;
+}
+.home-cards.is-editing .home-card.drop-target {
+  border-color: var(--accent);
+  border-style: solid;
+}
+.home-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.home-card-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-card-body p {
+  margin: 4px 0;
+}
+.home-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.home-row:first-child {
+  border-top: none;
+}
+.home-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.home-row-main.is-clickable {
+  cursor: pointer;
+}
+.home-row-main.is-clickable:hover .home-row-title {
+  color: var(--accent-hover);
+}
+.home-row-title,
+.home-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-row-sub {
+  font-size: 11px;
+}
+.home-thumb {
+  flex: none;
+  width: 64px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #000;
+}
+.home-bar {
+  flex: 1 0 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.home-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.home-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.home-tile {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: inherit;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-tile:hover {
+  border-color: var(--accent);
+}
+.home-link-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.home-link-add input {
+  min-width: 0;
+  flex: 1;
+}
+.home-note {
+  width: 100%;
+  resize: vertical;
+}
+.home-path {
+  font-size: 11px;
+  word-break: break-all;
+}
+@media (max-width: 760px) {
+  .home-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -152,6 +152,19 @@
           <ul class="playlist-list" id="playlist-list"></ul>
         </div>
 
+        <!-- 空いている場所。何を置くかは利用者が決める -->
+        <section class="home" id="home">
+          <div class="home-head">
+            <span class="muted" id="home-hint"></span>
+            <button id="home-edit" class="ghost small">組み替える</button>
+          </div>
+          <div class="home-picker" id="home-picker" hidden>
+            <p class="muted">置きたいものを選びます。札はつまんで並べ替えられます。</p>
+            <div class="home-choices" id="home-choices"></div>
+          </div>
+          <div class="home-cards" id="home-cards"></div>
+        </section>
+
         <div class="captured" id="captured" hidden>
           <h3>拡張機能が検出した動画</h3>
           <p class="muted" id="captured-page"></p>

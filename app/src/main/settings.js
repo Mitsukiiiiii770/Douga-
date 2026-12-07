@@ -35,6 +35,12 @@ const DEFAULTS = {
   showBookmarkBar: true,
   // 履歴を 1 件消したとき、同じ URL をまとめて消すか
   historyRemoveAll: false,
+  // ダウンロードタブに置く札の並び。null は「まだ決めていない」
+  homeLayout: null,
+  // 自分で決めたリンク [{ name, url }]
+  homeLinks: [],
+  // 自由に書けるメモ
+  homeNote: '',
   // 生配信のコメントを映像の上に流すか
   danmaku: false,
   // 端から端まで流れきるまでの秒数

@@ -44,10 +44,11 @@ function load() {
     data = {
       history: Array.isArray(parsed.history) ? parsed.history : [],
       bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
-      session: parsed.session && Array.isArray(parsed.session.tabs) ? parsed.session : null
+      session: parsed.session && Array.isArray(parsed.session.tabs) ? parsed.session : null,
+      seenVideos: Array.isArray(parsed.seenVideos) ? parsed.seenVideos : []
     };
   } catch {
-    data = { history: [], bookmarks: [], session: null };
+    data = { history: [], bookmarks: [], session: null, seenVideos: [] };
   }
   return data;
 }
@@ -237,6 +238,61 @@ function clearSession() {
   return true;
 }
 
+/* ---------------- 見かけた動画 ---------------- */
+
+/** 覚えておく件数。古いものから捨てる */
+const MAX_SEEN_VIDEOS = 60;
+
+/**
+ * 動画が見付かったページを控える。
+ *
+ * 見ている最中に落とすとは限らない。後で落とそうと思って、そのページを
+ * 二度と見付けられないことがある。取り込んだものは控えから外すので、
+ * 残るのは「見付けたが落としていない」ものだけになる。
+ *
+ * 持つのは URL と題だけ。配信 URL は時間で切れるうえ、鍵が混ざることが
+ * あるので残さない。
+ */
+function seeVideo({ url, title = '' } = {}) {
+  if (skip(url)) return null;
+  const store = load();
+  const key = urlKey(url);
+  const existing = store.seenVideos.find((item) => urlKey(item.url) === key);
+  if (existing) {
+    if (title) existing.title = title;
+    existing.at = Date.now();
+    saveLater();
+    return existing;
+  }
+  const entry = { url, title: title || url, at: Date.now() };
+  store.seenVideos.unshift(entry);
+  if (store.seenVideos.length > MAX_SEEN_VIDEOS) store.seenVideos.length = MAX_SEEN_VIDEOS;
+  saveLater();
+  return entry;
+}
+
+function seenVideos() {
+  return [...load().seenVideos];
+}
+
+/** 取り込んだ・要らないと言われたものを外す */
+function forgetSeenVideo(url) {
+  const store = load();
+  const key = urlKey(url);
+  const before = store.seenVideos.length;
+  store.seenVideos = store.seenVideos.filter((item) => urlKey(item.url) !== key);
+  if (store.seenVideos.length !== before) saveNow();
+  return before !== store.seenVideos.length;
+}
+
+function clearSeenVideos() {
+  const store = load();
+  const count = store.seenVideos.length;
+  store.seenVideos = [];
+  saveNow();
+  return count;
+}
+
 /* ---------------- ブックマーク ---------------- */
 
 function bookmarks() {
@@ -311,6 +367,10 @@ module.exports = {
   saveSession,
   lastSession,
   clearSession,
+  seeVideo,
+  seenVideos,
+  forgetSeenVideo,
+  clearSeenVideos,
   bookmarks,
   isBookmarked,
   addBookmark,
@@ -320,5 +380,6 @@ module.exports = {
   saveNow,
   useFile,
   MAX_HISTORY,
-  MAX_SESSION_TABS
+  MAX_SESSION_TABS,
+  MAX_SEEN_VIDEOS
 };

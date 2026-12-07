@@ -16,6 +16,11 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- Configurable cards on the download tab, filling the space that used to be blank.
+  Eight kinds (running jobs, recent downloads, frequently visited sites, videos seen
+  but not fetched, bookmarks, custom links, a free-text note, save-folder free space);
+  the user picks which appear, drags them into order and sets each to half or full
+  width. Only the data for visible cards is gathered
 - Danmaku overlay for live streams: chat scrolls across the video instead of sitting
   beside it. Off by default; speed, size, lane count and opacity are configurable and
   apply to open pages without a reload. Chat often lives in a separate frame (YouTube),

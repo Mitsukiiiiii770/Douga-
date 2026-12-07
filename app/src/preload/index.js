@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const loginBlocks = require('../shared/login-blocks');
 const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
+const widgetsShared = require('../shared/widgets');
 const foldering = require('../shared/foldering');
 
 /**
@@ -38,6 +39,24 @@ contextBridge.exposeInMainWorld('douga', {
     install: (which) => ipcRenderer.invoke('binaries:install', which),
     onProgress: listen('binaries:progress')
   },
+  /** ダウンロードタブに置く札 */
+  home: {
+    types: () => ipcRenderer.invoke('home:types'),
+    layout: () => ipcRenderer.invoke('home:layout'),
+    setLayout: (layout) => ipcRenderer.invoke('home:setLayout', layout),
+    data: (types) => ipcRenderer.invoke('home:data', types),
+    setNote: (text) => ipcRenderer.invoke('home:setNote', text),
+    setLinks: (links) => ipcRenderer.invoke('home:setLinks', links),
+    forgetSeen: (url) => ipcRenderer.invoke('home:forgetSeen', url),
+    // 並びの計算は共通のものを使う。画面側で書き写さない
+    normalize: (layout) => widgetsShared.normalizeLayout(layout),
+    move: (layout, type, to) => widgetsShared.moveCard(layout, type, to),
+    toggle: (layout, type, width) => widgetsShared.toggleCard(layout, type, width),
+    setWidth: (layout, type, width) => widgetsShared.setWidth(layout, type, width),
+    available: (layout) => widgetsShared.available(layout),
+    infoFor: (type) => widgetsShared.infoFor(type)
+  },
+
   browse: {
     partition: () => ipcRenderer.invoke('browse:partition'),
     metaScript: () => ipcRenderer.invoke('browse:metaScript'),

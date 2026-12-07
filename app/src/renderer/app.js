@@ -557,6 +557,22 @@ function applyQueueFilter() {
   if (empty) empty.hidden = shown > 0 || state.jobs.size === 0;
 }
 
+/** 状態の呼び名。キューの一覧と札で食い違わないよう 1 か所に置く */
+function statusLabel(status) {
+  return (
+    {
+      queued: '待機中',
+      downloading: 'ダウンロード中',
+      processing: '変換中',
+      enhancing: '高画質化中',
+      completed: '完了',
+      error: 'エラー',
+      canceled: 'キャンセル',
+      interrupted: '中断（アプリ終了）'
+    }[status] || status
+  );
+}
+
 function renderJob(job) {
   let li = document.getElementById(`job-${job.id}`);
   if (!li) {
@@ -569,16 +585,7 @@ function renderJob(job) {
   // 絞り込み中に新しいものが現れても、条件から外れていれば出さない
   if ($('queue-filter').value.trim()) applyQueueFilter();
 
-  const statusText = {
-    queued: '待機中',
-    downloading: 'ダウンロード中',
-    processing: '変換中',
-    enhancing: '高画質化中',
-    completed: '完了',
-    error: 'エラー',
-    canceled: 'キャンセル',
-    interrupted: '中断（アプリ終了）'
-  }[job.status] || job.status;
+  const statusText = statusLabel(job.status);
 
   const details = [statusText];
   if (job.qualityLabel) details.push(job.qualityLabel);
@@ -993,6 +1000,7 @@ api.bridge.onPaired(async () => {
   refreshQueueBadge();
   showWhatsNew().catch(() => {});
   renderPasswords().catch(() => {});
+  initHome().catch(() => {});
 })();
 
 /* ---------------- 内蔵ブラウザ ---------------- */
@@ -1664,6 +1672,348 @@ $('browse-panel-clear').addEventListener('click', async () => {
   await api.browse.historyClear();
   await renderBrowsePanel();
 });
+
+
+/** ブラウザタブに切り替えて、そこへ移動する。札から飛ぶときに使う */
+function openInBrowse(url) {
+  showTab('browse');
+  navigateBrowse(url);
+}
+
+
+/* ---------------- ダウンロードタブの札 ---------------- */
+
+/**
+ * 空いている場所に置く札。
+ *
+ * 何を置くべきかは人によって違うので、こちらでは決めない。
+ * 種類を用意して、出す・引っ込める・並べ替える・幅を変えるを任せる。
+ */
+const homeState = { layout: [], editing: false, timer: null };
+
+function homeCardsHost() {
+  return $('home-cards');
+}
+
+/** 秒を 1:23:45 の形に */
+function clock(seconds) {
+  const n = Math.max(0, Math.round(Number(seconds) || 0));
+  if (!n) return '';
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  const s = n % 60;
+  const pad = (v) => String(v).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+function bytes(value) {
+  const n = Number(value) || 0;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1) } ${units[i]}`;
+}
+
+/** 札の枠を作る。中身は種類ごとに詰める */
+function cardShell(card, index, info) {
+  const box = document.createElement('section');
+  box.className = `home-card is-${card.width}`;
+
+  const head = document.createElement('div');
+  head.className = 'home-card-head';
+  head.appendChild(textNode('strong', info ? info.name : card.type));
+
+  if (homeState.editing) {
+    const wide = textNode('button', card.width === 'full' ? '半分にする' : '横いっぱい', 'ghost small');
+    wide.addEventListener('click', async () => {
+      homeState.layout = api.home.setWidth(
+        homeState.layout,
+        card.type,
+        card.width === 'full' ? 'half' : 'full'
+      );
+      await api.home.setLayout(homeState.layout);
+      renderHome();
+    });
+    head.appendChild(wide);
+
+    const off = textNode('button', '外す', 'ghost small');
+    off.addEventListener('click', async () => {
+      homeState.layout = api.home.toggle(homeState.layout, card.type);
+      await api.home.setLayout(homeState.layout);
+      renderHome();
+    });
+    head.appendChild(off);
+
+    // つまんで並べ替える。順番そのものが利用者の付けた意味
+    wireDrag(box, index, async (from, to) => {
+      const moved = homeState.layout[from];
+      if (!moved) return;
+      homeState.layout = api.home.move(homeState.layout, moved.type, to);
+      await api.home.setLayout(homeState.layout);
+      renderHome();
+    });
+  }
+
+  box.appendChild(head);
+  const body = document.createElement('div');
+  body.className = 'home-card-body';
+  box.appendChild(body);
+  return { box, body };
+}
+
+function emptyLine(body, text) {
+  body.appendChild(textNode('p', text, 'muted'));
+}
+
+/** 題と小さい説明の 2 行。押すと何かが起きる行 */
+function rowFor(title, sub, onClick) {
+  const row = document.createElement('div');
+  row.className = 'home-row';
+  const main = document.createElement('div');
+  main.className = 'home-row-main';
+  main.appendChild(textNode('span', title, 'home-row-title'));
+  if (sub) main.appendChild(textNode('span', sub, 'muted home-row-sub'));
+  if (onClick) {
+    main.addEventListener('click', onClick);
+    main.classList.add('is-clickable');
+  }
+  row.appendChild(main);
+  return row;
+}
+
+function fillRunning(body, list) {
+  if (!list || !list.length) return emptyLine(body, '今は何も動いていません。');
+  for (const job of list) {
+    const row = rowFor(job.title, `${statusLabel(job.status)}${job.speed ? ` ／ ${job.speed}` : ''}`, () =>
+      showTab('queue')
+    );
+    const bar = document.createElement('div');
+    bar.className = 'home-bar';
+    const fill = document.createElement('span');
+    fill.style.width = `${Math.max(0, Math.min(100, job.percent))}%`;
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    body.appendChild(row);
+  }
+}
+
+function fillRecent(body, list) {
+  if (!list || !list.length) return emptyLine(body, 'まだ何も落としていません。');
+  for (const item of list) {
+    const row = rowFor(item.title, clock(item.duration), () => {
+      if (item.filePath) api.shell.openPath(item.filePath);
+    });
+    if (item.thumbnail) {
+      const thumb = document.createElement('img');
+      thumb.className = 'home-thumb';
+      thumb.src = item.thumbnail;
+      thumb.alt = '';
+      row.insertBefore(thumb, row.firstChild);
+    }
+    const open = textNode('button', 'フォルダ', 'ghost small');
+    open.addEventListener('click', () => item.filePath && api.shell.showItem(item.filePath));
+    row.appendChild(open);
+    body.appendChild(row);
+  }
+}
+
+function fillUnfetched(body, list) {
+  if (!list || !list.length) {
+    return emptyLine(body, 'アプリ内ブラウザで動画を見つけると、ここに残ります。');
+  }
+  for (const item of list) {
+    const row = rowFor(item.title, item.url, () => {
+      $('url-input').value = item.url;
+      probe(item.url);
+    });
+    const drop = textNode('button', '×', 'ghost small');
+    drop.title = 'この行を消す';
+    drop.addEventListener('click', async () => {
+      await api.home.forgetSeen(item.url);
+      renderHome();
+    });
+    row.appendChild(drop);
+    body.appendChild(row);
+  }
+}
+
+function fillSites(body, list) {
+  if (!list || !list.length) return emptyLine(body, 'まだ履歴がありません。');
+  const tiles = document.createElement('div');
+  tiles.className = 'home-tiles';
+  for (const site of list) {
+    const tile = textNode('button', site.host, 'home-tile');
+    tile.title = `${site.host}（${site.count} 回）`;
+    tile.addEventListener('click', () => openInBrowse(site.url));
+    tiles.appendChild(tile);
+  }
+  body.appendChild(tiles);
+}
+
+function fillBookmarks(body, list) {
+  if (!list || !list.length) return emptyLine(body, 'ブラウザで Ctrl+D を押すと増えます。');
+  const tiles = document.createElement('div');
+  tiles.className = 'home-tiles';
+  for (const mark of list) {
+    const label = mark.title || mark.url;
+    const tile = textNode('button', label.length > 18 ? `${label.slice(0, 17)}…` : label, 'home-tile');
+    tile.title = `${label}\n${mark.url}`;
+    tile.addEventListener('click', () => openInBrowse(mark.url));
+    tiles.appendChild(tile);
+  }
+  body.appendChild(tiles);
+}
+
+function fillLinks(body, links) {
+  const tiles = document.createElement('div');
+  tiles.className = 'home-tiles';
+  (links || []).forEach((link, index) => {
+    const tile = textNode('button', link.name || link.url, 'home-tile');
+    tile.title = link.url;
+    tile.addEventListener('click', () => openInBrowse(link.url));
+    tile.addEventListener('contextmenu', async (event) => {
+      event.preventDefault();
+      const next = (links || []).filter((_, i) => i !== index);
+      await api.home.setLinks(next);
+      renderHome();
+    });
+    tiles.appendChild(tile);
+  });
+  body.appendChild(tiles);
+
+  const add = document.createElement('div');
+  add.className = 'home-link-add';
+  const name = document.createElement('input');
+  name.placeholder = '名前';
+  const url = document.createElement('input');
+  url.placeholder = 'https://…';
+  url.spellcheck = false;
+  const go = textNode('button', '足す', 'ghost small');
+  const put = async () => {
+    if (!url.value.trim()) return;
+    const next = [...(links || []), { name: name.value.trim() || url.value.trim(), url: url.value.trim() }];
+    await api.home.setLinks(next);
+    renderHome();
+  };
+  go.addEventListener('click', put);
+  url.addEventListener('keydown', (event) => event.key === 'Enter' && put());
+  add.append(name, url, go);
+  body.appendChild(add);
+  body.appendChild(textNode('p', '消すときは右クリックします。', 'muted'));
+}
+
+function fillNote(body, text) {
+  const area = document.createElement('textarea');
+  area.className = 'home-note';
+  area.rows = 5;
+  area.value = text || '';
+  area.placeholder = '後で落とすものの覚書など';
+  // 打つたびに書くと重いので、手が止まってから
+  let timer = null;
+  area.addEventListener('input', () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => api.home.setNote(area.value), 600);
+  });
+  area.addEventListener('blur', () => api.home.setNote(area.value));
+  body.appendChild(area);
+}
+
+function fillDisk(body, info) {
+  if (!info || !info.dir) return emptyLine(body, '保存先が決まっていません。');
+  body.appendChild(textNode('p', info.dir, 'home-path'));
+  if (!info.ok) return emptyLine(body, '空き容量を調べられませんでした。');
+  const used = info.total - info.free;
+  const bar = document.createElement('div');
+  bar.className = 'home-bar';
+  const fill = document.createElement('span');
+  fill.style.width = `${Math.round((used / info.total) * 100)}%`;
+  bar.appendChild(fill);
+  body.appendChild(bar);
+  body.appendChild(textNode('p', `空き ${bytes(info.free)} ／ 全体 ${bytes(info.total)}`, 'muted'));
+  const open = textNode('button', '保存先を開く', 'ghost small');
+  open.addEventListener('click', () => api.shell.openPath(info.dir));
+  body.appendChild(open);
+}
+
+/** 組み替えの選択肢 */
+async function renderHomePicker() {
+  const host = $('home-choices');
+  host.innerHTML = '';
+  for (const info of api.home.available(homeState.layout)) {
+    const pick = document.createElement('button');
+    pick.className = 'home-choice';
+    pick.appendChild(textNode('strong', `＋ ${info.name}`));
+    pick.appendChild(textNode('span', info.about, 'muted'));
+    pick.addEventListener('click', async () => {
+      homeState.layout = api.home.toggle(homeState.layout, info.id);
+      await api.home.setLayout(homeState.layout);
+      renderHome();
+    });
+    host.appendChild(pick);
+  }
+  if (!host.children.length) {
+    host.appendChild(textNode('p', '置けるものは全部出ています。', 'muted'));
+  }
+}
+
+async function renderHome() {
+  const host = homeCardsHost();
+  const types = homeState.layout.map((card) => card.type);
+  let data = {};
+  try {
+    data = await api.home.data(types);
+  } catch {
+    /* 集められなくても、枠は出す */
+  }
+  const cfg = await api.settings.get().catch(() => ({}));
+
+  host.innerHTML = '';
+  host.classList.toggle('is-editing', homeState.editing);
+  $('home-hint').textContent = homeState.layout.length
+    ? ''
+    : 'ここは空にしてあります。「組み替える」で好きなものを置けます。';
+
+  homeState.layout.forEach((card, index) => {
+    const { box, body } = cardShell(card, index, api.home.infoFor(card.type));
+    if (card.type === 'running') fillRunning(body, data.running);
+    else if (card.type === 'recent') fillRecent(body, data.recent);
+    else if (card.type === 'unfetched') fillUnfetched(body, data.unfetched);
+    else if (card.type === 'sites') fillSites(body, data.sites);
+    else if (card.type === 'bookmarks') fillBookmarks(body, data.bookmarks);
+    else if (card.type === 'links') fillLinks(body, cfg.homeLinks || []);
+    else if (card.type === 'note') fillNote(body, cfg.homeNote || '');
+    else if (card.type === 'disk') fillDisk(body, data.disk);
+    host.appendChild(box);
+  });
+
+  if (homeState.editing) await renderHomePicker();
+}
+
+$('home-edit').addEventListener('click', async () => {
+  homeState.editing = !homeState.editing;
+  $('home-edit').textContent = homeState.editing ? '組み替えを終える' : '組み替える';
+  $('home-picker').hidden = !homeState.editing;
+  await renderHome();
+});
+
+async function initHome() {
+  try {
+    homeState.layout = await api.home.layout();
+  } catch {
+    homeState.layout = [];
+  }
+  await renderHome();
+  // 進み具合や履歴は黙って変わる。開いている間だけ取り直す
+  setInterval(() => {
+    if (homeState.editing) return;
+    if (!document.querySelector('.panel[data-panel="download"]').classList.contains('is-active')) return;
+    renderHome().catch(() => {});
+  }, 5000);
+}
 
 /* ---------------- キーボード操作 ---------------- */
 
