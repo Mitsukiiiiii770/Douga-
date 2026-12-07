@@ -75,4 +75,31 @@ const types = (layout) => layout.map((c) => c.type).join(',');
   check('全部置けば空', w.available(w.TYPES.map((t) => ({ type: t.id }))).length === 0);
 })();
 
+(() => {
+  group('後から切り離せる形になっているか');
+  /*
+   * うまくいかなかったときに、この機能だけ外せるようにしてある。
+   * 印が片方だけ消えると、どこまでが対象か分からなくなる。
+   */
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const marked = [
+    ['src/main/index.js', 2],
+    ['src/preload/index.js', 1],
+    ['src/renderer/app.js', 1],
+    ['src/renderer/style.css', 1],
+    ['src/renderer/index.html', 2]
+  ];
+  for (const [file, count] of marked) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    const open = (text.match(/札 ここから/g) || []).length;
+    const close = (text.match(/札 ここまで/g) || []).length;
+    check(`${file} に印がある`, open === count, open);
+    check(`${file} の印が対になっている`, open === close, [open, close]);
+  }
+  const doc = path.join(root, '..', 'docs', 'remove-home-cards.ja.md');
+  check('外し方の手順が置いてある', fs.existsSync(doc));
+})();
+
 done('widgets');

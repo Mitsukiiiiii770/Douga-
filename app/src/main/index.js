@@ -196,11 +196,14 @@ bridge.on('capture', (capture) => {
 // これまで転送しておらず、画面側は定期取得で代用していた
 browse.on('update', (state) => {
   send('browse:update', state);
-  // 見付けただけで落とさないことは多い。後から探せるように控える
+  /* ===== 札 ここから ===== */
+  // 見付けただけで落とさないことは多い。後から探せるように控える。
+  // 札を消すときは、この 4 行も一緒に消す
   const real = (state.candidates || []).filter((c) => !c.noise);
   if (real.length && state.pageUrl) {
     browseStore.seeVideo({ url: state.pageUrl, title: state.pageTitle || '' });
   }
+  /* ===== 札 ここまで ===== */
 });
 browse.on('download', (info) => send('browse:download', info));
 
@@ -886,6 +889,8 @@ ipcMain.handle('engine:cancelProbe', (_event, id) => {
 
 ipcMain.handle('job:list', () => queue.list());
 
+/* ===== 札 ここから（手順は docs/remove-home-cards.ja.md） ===== */
+
 /* ---------------- ダウンロードタブの札 ---------------- */
 
 ipcMain.handle('home:types', () => widgets.TYPES);
@@ -925,6 +930,8 @@ ipcMain.handle('home:setLinks', (_event, links) => {
 
 /** 見付けたが落としていないページ。札に出す */
 ipcMain.handle('home:forgetSeen', (_event, url) => browseStore.forgetSeenVideo(url));
+
+/* ===== 札 ここまで ===== */
 ipcMain.handle('job:add', (_event, spec) => queue.add(spec));
 ipcMain.handle('job:cancel', (_event, id) => queue.cancel(id));
 ipcMain.handle('job:retry', (_event, id) => queue.retry(id));

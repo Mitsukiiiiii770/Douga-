@@ -763,6 +763,7 @@ async function loadSettings() {
   $('restore-tabs').checked = s.restoreTabs === true;
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('history-remove-all').checked = s.historyRemoveAll === true;
+  $('home-cards-on').checked = s.homeCards !== false;
   $('danmaku').checked = s.danmaku === true;
   $('danmaku-seconds').value = s.danmakuSeconds ?? 8;
   $('danmaku-size').value = s.danmakuFontSize ?? 24;
@@ -1674,14 +1675,22 @@ $('browse-panel-clear').addEventListener('click', async () => {
 });
 
 
+
+
+/* ===== 札 ここから =====
+ *
+ * うまくいかなかったときに切り離せるようにしてある。
+ * 設定の「ダウンロードタブに札を置く」を切れば、動きとしては止まる。
+ * 丸ごと消すときの手順は docs/remove-home-cards.ja.md に書いてある。
+ */
+
+/* ---------------- ダウンロードタブの札 ---------------- */
+
 /** ブラウザタブに切り替えて、そこへ移動する。札から飛ぶときに使う */
 function openInBrowse(url) {
   showTab('browse');
   navigateBrowse(url);
 }
-
-
-/* ---------------- ダウンロードタブの札 ---------------- */
 
 /**
  * 空いている場所に置く札。
@@ -1689,7 +1698,7 @@ function openInBrowse(url) {
  * 何を置くべきかは人によって違うので、こちらでは決めない。
  * 種類を用意して、出す・引っ込める・並べ替える・幅を変えるを任せる。
  */
-const homeState = { layout: [], editing: false, timer: null };
+const homeState = { layout: [], editing: false, on: true };
 
 function homeCardsHost() {
   return $('home-cards');
@@ -2000,20 +2009,44 @@ $('home-edit').addEventListener('click', async () => {
   await renderHome();
 });
 
-async function initHome() {
-  try {
-    homeState.layout = await api.home.layout();
-  } catch {
-    homeState.layout = [];
+/** 札そのものを出すかどうか。切っていれば何も読み書きしない */
+async function applyHomeCards(on) {
+  homeState.on = on;
+  $('home').hidden = !on;
+  if (!on) return;
+  if (!homeState.layout.length) {
+    try {
+      homeState.layout = await api.home.layout();
+    } catch {
+      homeState.layout = [];
+    }
   }
   await renderHome();
+}
+
+async function initHome() {
+  let on = true;
+  try {
+    on = (await api.settings.get()).homeCards !== false;
+  } catch {
+    /* 読めなければ出す */
+  }
+  await applyHomeCards(on);
+
   // 進み具合や履歴は黙って変わる。開いている間だけ取り直す
   setInterval(() => {
-    if (homeState.editing) return;
+    if (!homeState.on || homeState.editing) return;
     if (!document.querySelector('.panel[data-panel="download"]').classList.contains('is-active')) return;
     renderHome().catch(() => {});
   }, 5000);
 }
+
+$('home-cards-on').addEventListener('change', async (event) => {
+  await api.settings.set({ homeCards: event.target.checked });
+  await applyHomeCards(event.target.checked);
+});
+
+/* ===== 札 ここまで ===== */
 
 /* ---------------- キーボード操作 ---------------- */
 

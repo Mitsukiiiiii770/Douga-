@@ -923,6 +923,7 @@ input[type="number"] {
   margin: 4px 0 10px 24px;
 }
 
+/* ===== 札 ここから ===== */
 /* ダウンロードタブの札 */
 .home {
   margin-top: 14px;
@@ -1098,3 +1099,4 @@ input[type="number"] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* ===== 札 ここまで ===== */

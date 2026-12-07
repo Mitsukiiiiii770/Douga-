@@ -35,6 +35,9 @@ const DEFAULTS = {
   showBookmarkBar: true,
   // 履歴を 1 件消したとき、同じ URL をまとめて消すか
   historyRemoveAll: false,
+  // ダウンロードタブの札そのものを出すか。
+  // うまくいかなかったときに、これだけで丸ごと引っ込められる
+  homeCards: true,
   // ダウンロードタブに置く札の並び。null は「まだ決めていない」
   homeLayout: null,
   // 自分で決めたリンク [{ name, url }]

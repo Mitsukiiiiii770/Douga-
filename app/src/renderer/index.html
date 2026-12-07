@@ -152,8 +152,8 @@
           <ul class="playlist-list" id="playlist-list"></ul>
         </div>
 
-        <!-- 空いている場所。何を置くかは利用者が決める -->
-        <section class="home" id="home">
+        <!-- 札 ここから（この印から印までを消せば、札は丸ごと無くなる） -->
+        <section class="home" id="home" hidden>
           <div class="home-head">
             <span class="muted" id="home-hint"></span>
             <button id="home-edit" class="ghost small">組み替える</button>
@@ -164,6 +164,7 @@
           </div>
           <div class="home-cards" id="home-cards"></div>
         </section>
+        <!-- 札 ここまで -->
 
         <div class="captured" id="captured" hidden>
           <h3>拡張機能が検出した動画</h3>
@@ -478,6 +479,12 @@
 
         <div class="setting-group">
           <h3>ダウンロード動作</h3>
+          <!-- 札 ここから -->
+          <label class="check">
+            <input type="checkbox" id="home-cards-on" />
+            <span>ダウンロードタブに札を置く</span>
+          </label>
+          <!-- 札 ここまで -->
           <div class="row">
             <label class="field">
               <span>速度の上限（空なら無制限）</span>

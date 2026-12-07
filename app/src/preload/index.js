@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('douga', {
     install: (which) => ipcRenderer.invoke('binaries:install', which),
     onProgress: listen('binaries:progress')
   },
+  /* ===== 札 ここから ===== */
   /** ダウンロードタブに置く札 */
   home: {
     types: () => ipcRenderer.invoke('home:types'),
@@ -56,6 +57,7 @@ contextBridge.exposeInMainWorld('douga', {
     available: (layout) => widgetsShared.available(layout),
     infoFor: (type) => widgetsShared.infoFor(type)
   },
+  /* ===== 札 ここまで ===== */
 
   browse: {
     partition: () => ipcRenderer.invoke('browse:partition'),
