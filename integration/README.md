@@ -51,7 +51,7 @@ Douga側の導入の依頼文は [douga/PROMPT.md](douga/PROMPT.md)。
 | 引数 | 内容 |
 |---|---|
 | `--output-dir` | 保存先（必須） |
-| `--tools-dir` | ffmpeg・ffprobe・gifskiを先に探すフォルダ。何度でも書ける |
+| `--tools-dir` | ffmpeg・ffprobe・gifski・yt-dlpを先に探すフォルダ。yt-dlpは「更新」を押すとその場で新しくなる。何度でも書ける |
 | `--theme` | `light` か `dark`。省くとWindowsの設定に合わせる |
 
 ### やり取り

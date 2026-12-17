@@ -212,17 +212,15 @@ export default function App() {
         {!editing && !tooling && (
           <>
             <DropZone busy={busy} onFiles={openFiles} />
-            {!embedded && (
-              <UrlPanel
-                fetchSeconds={status?.limits.fetch_seconds ?? 120}
-                missing={status?.missing_tools["yt-dlp"]}
-                onVideo={showVideo}
-                onImage={(image) => {
-                  if (kind !== "images") startSession();
-                  appendImage(image);
-                }}
-              />
-            )}
+            <UrlPanel
+              fetchSeconds={status?.limits.fetch_seconds ?? 120}
+              missing={status?.missing_tools["yt-dlp"]}
+              onVideo={showVideo}
+              onImage={(image) => {
+                if (kind !== "images") startSession();
+                appendImage(image);
+              }}
+            />
           </>
         )}
         {editing && original && output && (
