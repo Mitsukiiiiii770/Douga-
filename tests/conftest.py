@@ -1,9 +1,12 @@
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
 
 from backend.core.tools import find_tool
+
+from .media_server import create_server
 
 SAMPLES = Path(__file__).resolve().parents[1] / "samples"
 
@@ -25,3 +28,13 @@ def ffmpeg():
         )
 
     return run
+
+
+@pytest.fixture
+def media_url():
+    """samples/ を配るサーバー。外部サイトに頼らずにURL取り込みを試す。"""
+    server = create_server(SAMPLES)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()

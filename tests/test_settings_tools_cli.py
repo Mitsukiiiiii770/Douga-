@@ -28,6 +28,7 @@ def test_tools_folder_comes_first(tmp_path, monkeypatch):
 def test_missing_tools_are_explained(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "TOOLS_DIR", tmp_path)
     monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(tools, "_current_path", lambda: str(tmp_path))
     with pytest.raises(ToolNotFoundError, match="gifski が見つかりません"):
         tools.find_tool("gifski")
     assert set(tools.missing_tools()) == {"ffmpeg", "ffprobe", "gifski", "yt-dlp"}

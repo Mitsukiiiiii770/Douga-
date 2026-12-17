@@ -7,13 +7,32 @@ export interface Source {
   fps: number;
 }
 
+export interface ImageItem {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  seconds: number;
+}
+
+/** 動画と画像の設定をまとめて持つ。片方でしか使わない項目は、送るときに選り分ける。 */
 export interface Settings {
   width: number;
-  fps: number;
   loop: number;
   engine: "gifski" | "ffmpeg";
   quality: number;
+  fps: number; // 動画だけ
+  fit: "contain" | "cover"; // ここから画像だけ
+  background: "white" | "black";
 }
+
+export type Material =
+  | { kind: "video"; source: Source; range: Range }
+  | { kind: "images"; images: ImageItem[] };
+
+export type UrlContent =
+  | { kind: "image"; image: Omit<ImageItem, "seconds"> }
+  | { kind: "video"; title: string; duration: number | null };
 
 export interface Range {
   start: number;
@@ -25,15 +44,38 @@ export interface Job {
   status: "queued" | "running" | "done" | "error" | "cancelled";
   progress: number;
   message: string | null;
+  update_may_help: boolean;
   path?: string;
   name?: string;
   size?: number;
+  source?: Source;
 }
 
 export interface Status {
   missing_tools: Record<string, string>;
-  limits: { seconds: number; min_width: number; max_width: number; min_fps: number; max_fps: number };
+  limits: {
+    seconds: number;
+    min_width: number;
+    max_width: number;
+    min_fps: number;
+    max_fps: number;
+    fetch_seconds: number;
+    images: number;
+    min_image_seconds: number;
+    max_image_seconds: number;
+  };
 }
+
+export class ApiError extends Error {
+  updateMayHelp: boolean;
+
+  constructor(message: string, updateMayHelp = false) {
+    super(message);
+    this.updateMayHelp = updateMayHelp;
+  }
+}
+
+export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -41,11 +83,14 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     response = await fetch(url, init);
   } catch (e) {
     if (init?.signal?.aborted) throw e;
-    throw new Error("サーバーにつながりません。起動しているか確認してください。");
+    throw new ApiError("サーバーにつながりません。起動しているか確認してください。");
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(body?.message ?? `サーバーでエラーが起きました（${response.status}）。`);
+    throw new ApiError(
+      body?.message ?? `サーバーでエラーが起きました（${response.status}）。`,
+      body?.update_may_help,
+    );
   }
   return body;
 }
@@ -67,17 +112,33 @@ export const videoUrl = (id: string) => `/api/sources/${id}/video`;
 export const previewUrl = (id: string) => `/api/sources/${id}/preview`;
 export const startPreview = (id: string) => post<Job>(previewUrl(id));
 
-const convertBody = (id: string, range: Range, settings: Settings) => ({
-  source_id: id,
-  ...range,
-  ...settings,
-});
+export const addImage = (file: File) =>
+  request<Omit<ImageItem, "seconds">>(`/api/images?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    body: file,
+  });
+export const imageUrl = (id: string) => `/api/images/${id}/preview`;
+export const removeImage = (id: string) => request(`/api/images/${id}`, { method: "DELETE" });
 
-export const startConvert = (id: string, range: Range, settings: Settings) =>
-  post<Job>("/api/jobs", convertBody(id, range, settings));
+export const openUrl = (url: string) => post<UrlContent>("/api/url", { url });
+export const startFetch = (url: string, title: string, range: Range) =>
+  post<Job>("/api/url/fetch", { url, title, ...range });
+export const updateYtDlp = () => post<{ version: string }>("/api/yt-dlp/update");
 
-export const getEstimate = (id: string, range: Range, settings: Settings, signal: AbortSignal) =>
-  post<{ size: number | null }>("/api/estimate", convertBody(id, range, settings), signal);
+function convertBody(material: Material, settings: Settings) {
+  const { fps, fit, background, ...common } = settings;
+  return material.kind === "video"
+    ? { source_id: material.source.id, ...material.range, fps, ...common }
+    : { images: material.images.map(({ id, seconds }) => ({ id, seconds })), fit, background, ...common };
+}
+
+const convertPath = (material: Material) => (material.kind === "video" ? "/api" : "/api/images");
+
+export const startConvert = (material: Material, settings: Settings) =>
+  post<Job>(`${convertPath(material)}/jobs`, convertBody(material, settings));
+
+export const getEstimate = (material: Material, settings: Settings, signal: AbortSignal) =>
+  post<{ size: number | null }>(`${convertPath(material)}/estimate`, convertBody(material, settings), signal);
 
 export const cancelJob = (id: string) => request<Job>(`/api/jobs/${id}`, { method: "DELETE" });
 export const gifUrl = (id: string) => `/api/jobs/${id}/file`;

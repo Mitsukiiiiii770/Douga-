@@ -5,13 +5,13 @@ description = "動画・画像・URLからGIFを作る、自分専用のロー�
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.168.1",
+    "pillow>=13.0.0",
     "uvicorn>=0.58.0",
 ]
 
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
-    "pillow>=13.0.0",
     "pytest>=9.2.0",
 ]
 

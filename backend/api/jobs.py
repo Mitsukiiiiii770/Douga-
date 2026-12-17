@@ -1,6 +1,7 @@
 """開いている素材と、変換ジョブの管理。
 
-素材は1つだけ持ち、別の素材を開いたときと終了時に消す。ジョブは1つずつ順に実行する。
+素材は「動画1本」か「画像の集まり」のどちらか一方だけを持ち、もう一方を開いたときと
+終了時に消す。ジョブは1つずつ順に実行する。
 """
 
 import re
@@ -10,16 +11,18 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from backend.core.convert import convert_video
-from backend.core.errors import GifmakerError, InvalidInputError
+from backend.core.errors import FetchError, GifmakerError, InvalidInputError
 from backend.core.estimate import estimate_size
-from backend.core.models import ConvertSettings
+from backend.core.fetch import VideoPage, download_image, fetch_section, inspect_video
+from backend.core.images import ImageItem, convert_images, estimate_images, prepare_image
+from backend.core.models import ConvertSettings, ImageSettings
 from backend.core.preview import make_preview
 from backend.core.probe import VideoInfo, probe_video
 from backend.core.tools import Progress
@@ -45,13 +48,24 @@ class Source:
 
 
 @dataclass
+class StoredImage:
+    id: str
+    name: str
+    path: Path
+    preview: Path
+    width: int
+    height: int
+
+
+@dataclass
 class Job:
-    source_id: str
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     status: Literal["queued", "running", "done", "error", "cancelled"] = "queued"
     progress: float = 0.0
     message: str | None = None
+    update_may_help: bool = False  # yt-dlpの更新で直る可能性がある失敗
     output: Path | None = None
+    source: Source | None = None  # URLから取り込んだ動画
     cancel: threading.Event = field(default_factory=threading.Event)
 
 
@@ -59,6 +73,7 @@ class Workspace:
     def __init__(self, output_dir: Path) -> None:
         self.output_dir = output_dir
         self.source: Source | None = None
+        self.images: dict[str, StoredImage] = {}
         self.jobs: dict[str, Job] = {}
         self._worker = ThreadPoolExecutor(1, thread_name_prefix="gifmaker-job")
         self._estimate_lock = threading.Lock()
@@ -82,17 +97,48 @@ class Workspace:
         suffix = Path(name).suffix.lower()
         return folder / f"source{suffix if re.fullmatch(r'[.][a-z0-9]{1,5}', suffix) else ''}"
 
-    def open_source(self, name: str, path: Path) -> Source:
-        """置かれた素材を読み込み、前の素材と入れ替える。"""
+    def open_source(self, name: str, path: Path, opener: Job | None = None) -> Source:
+        """置かれた動画を読み込み、前の素材と入れ替える。opener は取り込み中のジョブ自身。"""
         try:
             info = probe_video(path)
         except InvalidInputError as e:
             raise InvalidInputError(str(e).replace(path.name, name)) from e
-        old, self.source = self.source, Source(path.parent.name, name, path, info)
-        if old:
-            self._cancel_all()
-            self.discard(old.path)
-        return self.source
+        self._close_materials(opener)
+        self.source = source = Source(path.parent.name, name, path, info)
+        return source
+
+    def add_image(self, name: str, path: Path) -> StoredImage:
+        """置かれた画像を読み込んで加える。動画を開いていたら閉じる。"""
+        preview = path.parent / "preview.webp"
+        try:
+            width, height = prepare_image(path, preview)
+        except InvalidInputError as e:
+            raise InvalidInputError(str(e).replace(path.name, name)) from e
+        if self.source:
+            self._close_materials()
+        image = StoredImage(path.parent.name, name, path, preview, width, height)
+        self.images[image.id] = image
+        return image
+
+    def remove_image(self, image_id: str) -> None:
+        self.discard(self.get_image(image_id).path)
+        del self.images[image_id]
+
+    def get_image(self, image_id: str) -> StoredImage:
+        try:
+            return self.images[image_id]
+        except KeyError:
+            raise NotFoundError("この画像はもう閉じられています。もう一度読み込んでください。") from None
+
+    def _close_materials(self, keep: Job | None = None) -> None:
+        if self.source or self.images:
+            self._cancel_all(keep)
+        paths = [image.path for image in self.images.values()]
+        if self.source:
+            paths.append(self.source.path)
+        self.source, self.images = None, {}
+        for path in paths:
+            self.discard(path)
 
     def discard(self, source_path: Path) -> None:
         """素材のフォルダを消す。変換や再生で使用中なら、空くまで裏で待つ。"""
@@ -106,23 +152,64 @@ class Workspace:
             raise NotFoundError("この動画はもう閉じられています。もう一度読み込んでください。")
         return source
 
+    # --- URL ---
+
+    def open_url(self, url: str) -> StoredImage | VideoPage:
+        """画像の直リンクなら取り込み、それ以外は動画ページとして題名と長さを調べる。"""
+        folder = self.new_source_path("").parent
+        path = None
+        try:
+            path = download_image(url, folder)
+            if path:
+                return self.add_image(path.name, path)
+        finally:
+            if folder.name not in self.images:
+                self.discard(folder / "source")
+        return inspect_video(url)
+
+    def start_fetch(self, url: str, title: str, start: float, end: float) -> Job:
+        def work(job: Job, on_progress: Progress) -> None:
+            folder = self.new_source_path("").parent
+            try:
+                path = fetch_section(url, start, end, folder, on_progress)
+                on_progress(1.0)  # 中止の最後の機会
+                job.source = self.open_source(f"{title}{path.suffix}", path, opener=job)
+            except BaseException:
+                self.discard(folder / "source")
+                raise
+
+        return self._start(work)
+
     # --- ジョブ ---
 
     def start_convert(self, source: Source, settings: ConvertSettings) -> Job:
-        def work(on_progress: Progress) -> Path:
-            return convert_video(source.path, self._output_path(source.name), settings, on_progress)
+        def work(job: Job, on_progress: Progress) -> None:
+            output = self._output_path(source.name)
+            job.output = convert_video(source.path, output, settings, on_progress)
 
-        return self._start(source, work)
+        return self._start(work)
+
+    def start_convert_images(self, images: Sequence[tuple[str, float]], settings: ImageSettings) -> Job:
+        items = self._image_items(images)
+        name = self.get_image(images[0][0]).name if images else ""
+
+        def work(job: Job, on_progress: Progress) -> None:
+            job.output = convert_images(items, self._output_path(name), settings, on_progress)
+
+        return self._start(work)
+
+    def _image_items(self, images: Sequence[tuple[str, float]]) -> list[ImageItem]:
+        return [ImageItem(self.get_image(image_id).path, seconds) for image_id, seconds in images]
 
     def start_preview(self, source: Source) -> Job:
-        def work(on_progress: Progress) -> Path:
+        def work(job: Job, on_progress: Progress) -> None:
             if source.preview is None:
                 source.preview = make_preview(
                     source.path, source.info, source.path.parent / "preview.mp4", on_progress
                 )
-            return source.preview
+            job.output = source.preview
 
-        return self._start(source, work)
+        return self._start(work)
 
     def get_job(self, job_id: str) -> Job:
         try:
@@ -130,8 +217,8 @@ class Workspace:
         except KeyError:
             raise NotFoundError("この変換はもうありません。もう一度変換してください。") from None
 
-    def _start(self, source: Source, work: Callable[[Progress], Path]) -> Job:
-        job = Job(source.id)
+    def _start(self, work: Callable[[Job, Progress], None]) -> Job:
+        job = Job()
         self.jobs[job.id] = job
 
         def on_progress(value: float) -> None:
@@ -143,20 +230,22 @@ class Workspace:
             try:
                 on_progress(0)
                 job.status = "running"
-                job.output = work(on_progress)
+                work(job, on_progress)
                 job.status = "done"
             except Exception as e:
                 # 中止した後は素材が消えて別の失敗になることもあるので、すべて中止とみなす
                 if not job.cancel.is_set():
                     job.message = _explain(e)
+                    job.update_may_help = isinstance(e, FetchError)
                 job.status = "cancelled" if job.cancel.is_set() else "error"
 
         self._worker.submit(run)
         return job
 
-    def _cancel_all(self) -> None:
+    def _cancel_all(self, keep: Job | None = None) -> None:
         for job in self.jobs.values():
-            job.cancel.set()
+            if job is not keep:
+                job.cancel.set()
 
     def _output_path(self, source_name: str) -> Path:
         """既にあるファイルを上書きしない保存先。"""
@@ -170,13 +259,22 @@ class Workspace:
     # --- 見積もり ---
 
     def estimate(self, source: Source, settings: ConvertSettings) -> int | None:
+        return self._estimate(lambda: estimate_size(source.path, settings))
+
+    def estimate_images(
+        self, images: Sequence[tuple[str, float]], settings: ImageSettings
+    ) -> int | None:
+        items = self._image_items(images)
+        return self._estimate(lambda: estimate_images(items, settings))
+
+    def _estimate(self, calculate: Callable[[], int]) -> int | None:
         """容量を見積もる。待っている間に新しい依頼が来たら、計算せずNoneを返す。"""
         self._latest_estimate += 1
         ticket = self._latest_estimate
         with self._estimate_lock:
             if ticket != self._latest_estimate:
                 return None
-            return estimate_size(source.path, settings)
+            return calculate()
 
 
 def _explain(error: Exception) -> str:

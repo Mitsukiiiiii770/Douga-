@@ -48,6 +48,20 @@ def test_takes_the_requested_range(ffmpeg, tmp_path, engine):
 
 
 @engines
+def test_color_of_last_scene_is_kept(ffmpeg, tmp_path, engine):
+    """赤から青に切り替わって終わる動画で、最後の青が消えない。"""
+    src = tmp_path / "src.mp4"
+    ffmpeg("-f", "lavfi", "-i", "color=red:size=320x240:duration=1",
+           "-f", "lavfi", "-i", "color=blue:size=320x240:duration=1",
+           "-filter_complex", "concat=n=2", src)
+    out = convert_video(src, tmp_path / "out.gif", ConvertSettings(0, 2, engine=engine))
+    with Image.open(out) as gif:
+        gif.seek(gif.n_frames - 1)
+        r, g, b = gif.convert("RGB").getpixel((160, 120))
+    assert b > 200 and r < 50 and g < 50
+
+
+@engines
 @pytest.mark.parametrize(("plays", "stored"), [(0, 0), (1, None), (3, 2)])
 def test_loop_count(clip, tmp_path, engine, plays, stored):
     settings = ConvertSettings(0, 0.5, width=64, loop=plays, engine=engine)

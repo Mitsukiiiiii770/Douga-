@@ -113,3 +113,37 @@ progress { width: 100%; max-width: 360px; height: 10px; accent-color: var(--acce
   .range-length { margin-left: 0; }
   main { padding: 16px; }
 }
+
+button.link { border: 0; padding: 0; background: none; text-decoration: underline; }
+input[type="text"], input.time {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
+}
+.url {
+  display: flex; flex-direction: column; gap: 12px; padding: 20px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+}
+.url-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.url-row > label { font-weight: 600; }
+.url-row input[type="text"] { flex: 1 1 260px; min-width: 0; }
+.url-row .time { width: 92px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.url-page { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--bg); border-radius: 8px; overflow-wrap: anywhere; }
+.url-failure { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.progress-label { white-space: nowrap; }
+
+.slides { display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); }
+.slides img { display: block; margin: 0 auto; }
+.images { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+.images li { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.images li.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.images li.dragged { opacity: 0.4; }
+.image-face { position: relative; cursor: grab; }
+.image-face img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--bg); border-radius: 4px; }
+.image-number {
+  position: absolute; top: 4px; left: 4px; min-width: 22px; padding: 0 6px; text-align: center; font-size: 13px;
+  background: var(--on-accent); color: #fff; border-radius: 4px;
+}
+.images .number { justify-content: center; }
+.images .number input { width: 72px; }
+.image-tools { display: flex; gap: 6px; }
+.image-tools button { flex: 1; padding: 2px 0; }

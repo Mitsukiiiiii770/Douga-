@@ -1,30 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
-import type { Job, Range, Settings, Source, Status } from "./api";
-import DropZone from "./components/DropZone";
+import { messageOf } from "./api";
+import type { ImageItem, Job, Material, Settings, Source, Status } from "./api";
+import DropZone, { DropOverlay } from "./components/DropZone";
 import ExportPanel from "./components/ExportPanel";
 import type { Estimate } from "./components/ExportPanel";
-import RangePicker from "./components/RangePicker";
+import ImageEditor from "./components/ImageEditor";
 import SettingsPanel from "./components/SettingsPanel";
+import UrlPanel from "./components/UrlPanel";
+import VideoEditor from "./components/VideoEditor";
 
-const DEFAULTS: Settings = { width: 480, fps: 12, loop: 0, engine: "gifski", quality: 90 };
-const DEFAULT_SECONDS = 5;
+const DEFAULTS: Settings = {
+  width: 480, fps: 12, loop: 0, engine: "gifski", quality: 90, fit: "contain", background: "white",
+};
+const DEFAULT_RANGE_SECONDS = 5;
+const DEFAULT_IMAGE_SECONDS = 1;
 
-type Preview = { src: string } | { progress: number } | { error: string };
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const isImage = (file: File) => file.type.startsWith("image/");
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [source, setSource] = useState<Source | null>(null);
-  const [preview, setPreview] = useState<Preview>({ progress: 0 });
-  const [range, setRange] = useState<Range>({ start: 0, end: 0 });
+  const [material, setMaterial] = useState<Material | null>(null);
+  const [choosing, setChoosing] = useState(false); // 素材を開いたまま、入口の画面に戻っている
   const [settings, setSettings] = useState(DEFAULTS);
   const [estimate, setEstimate] = useState<Estimate>({ state: "loading" });
   const [job, setJob] = useState<Job | null>(null);
-  const [opening, setOpening] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const current = useRef<string | null>(null); // 遅れて届いた前の素材の結果を捨てるため
+  const session = useRef(0); // 素材を開き直すたびに増やし、前の素材の結果が遅れて届いても捨てる
 
   useEffect(() => {
     api.getStatus().then((s) => {
@@ -33,44 +36,79 @@ export default function App() {
     }, (e) => setError(messageOf(e)));
   }, []);
 
-  const open = useCallback(async (file: File) => {
-    setOpening(true);
+  const replaceMaterial = useCallback((next: Material) => {
+    session.current++;
+    setMaterial(next);
+    setChoosing(false);
+    setJob(null);
     setError(null);
-    try {
-      const opened = await api.openSource(file);
-      current.current = opened.id;
-      setSource(opened);
-      setPreview({ src: api.videoUrl(opened.id) });
-      setRange({ start: 0, end: Math.min(DEFAULT_SECONDS, opened.duration) });
-      setSettings((v) => ({ ...v, width: Math.max(16, Math.min(v.width, opened.width)) }));
-      setJob(null);
-    } catch (e) {
-      setError(messageOf(e));
-    } finally {
-      setOpening(false);
-    }
   }, []);
 
-  /** ブラウザで再生できない形式なら、プレビュー用の動画をサーバーに作らせる。 */
-  const makePreview = async (id: string) => {
-    const show = (next: Preview) => current.current === id && setPreview(next);
-    show({ progress: 0 });
-    try {
-      const done = await api.followJob(await api.startPreview(id), (j) => show({ progress: j.progress }));
-      show(done.status === "done"
-        ? { src: api.previewUrl(id) }
-        : { error: done.message ?? "プレビューを作れませんでした。" });
-    } catch (e) {
-      show({ error: messageOf(e) });
+  const showVideo = useCallback((source: Source) => {
+    replaceMaterial({
+      kind: "video", source, range: { start: 0, end: Math.min(DEFAULT_RANGE_SECONDS, source.duration) },
+    });
+  }, [replaceMaterial]);
+
+  /** 画像を加える。画像を編集中なら末尾に足し、そうでなければ新しく始める。 */
+  const appendImage = useCallback((added: Omit<ImageItem, "seconds">) => {
+    setMaterial((current) => {
+      const images = current?.kind === "images" ? current.images : [];
+      const seconds = images.at(-1)?.seconds ?? DEFAULT_IMAGE_SECONDS;
+      return { kind: "images", images: [...images, { ...added, seconds }] };
+    });
+    setChoosing(false);
+  }, []);
+
+  const kind = material?.kind;
+  const openFiles = useCallback(async (files: File[]) => {
+    setError(null);
+    const images = files.filter(isImage);
+    if (images.length && images.length < files.length) {
+      return setError("動画と画像は一緒に開けません。どちらかだけを選んでください。");
     }
-  };
+    if (!images.length && files.length > 1) {
+      return setError("動画は1本ずつ開いてください。");
+    }
+    const failures: string[] = [];
+    if (images.length) {
+      if (kind !== "images") {
+        session.current++;
+        setJob(null);
+      }
+      for (const [i, file] of images.entries()) {
+        setBusy(`画像を読み込んでいます…（${i + 1}/${images.length}）`);
+        try {
+          appendImage(await api.addImage(file));
+        } catch (e) {
+          failures.push(messageOf(e));
+        }
+      }
+    } else {
+      setBusy("動画を読み込んでいます…");
+      try {
+        showVideo(await api.openSource(files[0]));
+      } catch (e) {
+        failures.push(messageOf(e));
+      }
+    }
+    setBusy(null);
+    if (failures.length) setError(failures.join("\n"));
+  }, [kind, appendImage, showVideo]);
+
+  const imageCount = material?.kind === "images" ? material.images.length : 0;
+  const blocked =
+    material?.kind !== "images" || !status ? undefined
+    : imageCount < 2 ? "画像を2枚以上にすると変換できます。"
+    : imageCount > status.limits.images ? `画像は${status.limits.images}枚までです。`
+    : undefined;
 
   useEffect(() => {
-    if (!source) return;
     setEstimate({ state: "loading" });
+    if (!material || blocked || busy) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      api.getEstimate(source.id, range, settings, abort.signal).then(
+      api.getEstimate(material, settings, abort.signal).then(
         ({ size }) => !abort.signal.aborted && size !== null && setEstimate({ state: "ready", size }),
         () => !abort.signal.aborted && setEstimate({ state: "failed" }),
       );
@@ -79,63 +117,96 @@ export default function App() {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [source, range, settings]);
+  }, [material, settings, blocked, busy]);
 
   const convert = async () => {
-    if (!source) return;
-    const show = (j: Job) => current.current === source.id && setJob(j);
+    if (!material) return;
+    const mine = session.current;
+    const show = (j: Job) => session.current === mine && setJob(j);
     try {
-      const started = await api.startConvert(source.id, range, settings);
+      const started = await api.startConvert(material, settings);
       show(started);
       await api.followJob(started, show);
     } catch (e) {
-      show({ id: "", status: "error", progress: 0, message: messageOf(e) });
+      show({ id: "", status: "error", progress: 0, message: messageOf(e), update_may_help: false });
     }
   };
 
-  const missing = Object.values(status?.missing_tools ?? {});
+  const removeImage = (id: string) => {
+    if (material?.kind !== "images") return;
+    const images = material.images.filter((image) => image.id !== id);
+    setMaterial(images.length ? { kind: "images", images } : null);
+    void api.removeImage(id).catch(() => {}); // 消し残しても、終了時に片付く
+  };
+
+  const missing = Object.entries(status?.missing_tools ?? {}).filter(([name]) => name !== "yt-dlp");
+  const editing = material && !choosing && status;
 
   return (
     <>
       <header>
         <h1>gifmaker</h1>
-        {source && <p className="source-name" title={source.name}>{source.name}</p>}
-        {source && <DropZone compact busy={opening} onFile={open} />}
+        {material && (
+          <p className="source-name">
+            {material.kind === "video" ? material.source.name : `画像 ${material.images.length}枚`}
+          </p>
+        )}
+        {material && (
+          <button type="button" disabled={!!busy} onClick={() => setChoosing(!choosing)}>
+            {choosing ? "編集に戻る" : "別の素材を開く"}
+          </button>
+        )}
       </header>
       <main>
         {error && <p className="error" role="alert">{error}</p>}
-        {missing.map((message) => <p key={message} className="error" role="alert">{message}</p>)}
-        {!source && <DropZone compact={false} busy={opening} onFile={open} />}
-        {source && status && (
+        {missing.map(([name, message]) => <p key={name} className="error" role="alert">{message}</p>)}
+        <DropOverlay
+          busy={busy}
+          message={kind === "images" ? "画像なら末尾に追加、動画なら切り替え" : "ドロップして開く"}
+          onFiles={openFiles}
+        />
+        {!editing && (
+          <>
+            <DropZone busy={busy} onFiles={openFiles} />
+            <UrlPanel
+              fetchSeconds={status?.limits.fetch_seconds ?? 120}
+              missing={status?.missing_tools["yt-dlp"]}
+              onVideo={showVideo}
+              onImage={(image) => {
+                if (kind !== "images") {
+                  session.current++;
+                  setJob(null);
+                }
+                appendImage(image);
+              }}
+            />
+          </>
+        )}
+        {editing && (
           <div className="workspace">
-            {"src" in preview ? (
-              <RangePicker
-                key={source.id}
-                source={source}
-                src={preview.src}
-                range={range}
+            {material.kind === "video" ? (
+              <VideoEditor
+                key={material.source.id}
+                source={material.source}
+                range={material.range}
                 maxSeconds={status.limits.seconds}
-                onRange={setRange}
-                onUnplayable={() => {
-                  if (preview.src === api.videoUrl(source.id)) void makePreview(source.id);
-                  else setPreview({ error: "プレビューを再生できませんでした。" });
-                }}
+                onRange={(range) => setMaterial({ ...material, range })}
               />
             ) : (
-              <div className="preview-wait">
-                {"error" in preview ? (
-                  <p className="error" role="alert">{preview.error}</p>
-                ) : (
-                  <>
-                    <p>この形式はそのまま再生できないため、プレビュー用に変換しています。</p>
-                    <progress value={preview.progress} max={1} aria-label="プレビューの準備" />
-                  </>
-                )}
-              </div>
+              <ImageEditor
+                images={material.images}
+                settings={settings}
+                limits={status.limits}
+                busy={busy}
+                onChange={(images) => setMaterial({ kind: "images", images })}
+                onRemove={removeImage}
+                onAdd={openFiles}
+              />
             )}
             <aside>
               <SettingsPanel
-                source={source}
+                kind={material.kind}
+                original={originalSize(material)}
                 settings={settings}
                 limits={status.limits}
                 gifskiMissing={"gifski" in status.missing_tools}
@@ -144,6 +215,7 @@ export default function App() {
               <ExportPanel
                 estimate={estimate}
                 job={job}
+                blocked={blocked}
                 onConvert={() => void convert()}
                 onCancel={() => job && void api.cancelJob(job.id).catch((e) => setError(messageOf(e)))}
               />
@@ -153,4 +225,13 @@ export default function App() {
       </main>
     </>
   );
+}
+
+function originalSize(material: Material) {
+  if (material.kind === "video") {
+    const { width, height } = material.source;
+    return { width, height, maxWidth: width };
+  }
+  const { width, height } = material.images[0];
+  return { width, height, maxWidth: Math.max(...material.images.map((image) => image.width)) };
 }

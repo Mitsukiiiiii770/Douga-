@@ -7,13 +7,14 @@ export type Estimate = { state: "loading" } | { state: "ready"; size: number } |
 interface Props {
   estimate: Estimate;
   job: Job | null;
+  blocked?: string; // 変換できない理由
   onConvert: () => void;
   onCancel: () => void;
 }
 
 const TARGET_BYTES = 8_000_000; // チャットやSNSに貼れる目安
 
-export default function ExportPanel({ estimate, job, onConvert, onCancel }: Props) {
+export default function ExportPanel({ estimate, job, blocked, onConvert, onCancel }: Props) {
   const running = job?.status === "queued" || job?.status === "running";
   const size = estimate.state === "ready" ? estimate.size : null;
   const heavy = size !== null && size > TARGET_BYTES;
@@ -23,11 +24,11 @@ export default function ExportPanel({ estimate, job, onConvert, onCancel }: Prop
       <div className="estimate" aria-live="polite">
         <span>容量の見込み</span>
         <strong className={heavy ? "heavy" : ""}>
-          {size !== null ? `約${formatSize(size)}` : estimate.state === "loading" ? "計算中…" : "不明"}
+          {size !== null ? `約${formatSize(size)}` : estimate.state === "loading" && !blocked ? "計算中…" : "―"}
         </strong>
       </div>
       {heavy && (
-        <p className="notice">チャットに貼る目安の8MBを超えそうです。幅かfpsを下げるか、範囲を短くしてください。</p>
+        <p className="notice">チャットに貼る目安の8MBを超えそうです。幅を小さくするか、範囲やコマ数を減らしてください。</p>
       )}
 
       {running ? (
@@ -37,8 +38,9 @@ export default function ExportPanel({ estimate, job, onConvert, onCancel }: Prop
           <button type="button" onClick={onCancel}>中止</button>
         </div>
       ) : (
-        <button type="button" className="primary wide" onClick={onConvert}>GIFに変換</button>
+        <button type="button" className="primary wide" onClick={onConvert} disabled={!!blocked}>GIFに変換</button>
       )}
+      {blocked && <p className="muted">{blocked}</p>}
 
       {job?.status === "error" && <p className="error" role="alert">{job.message}</p>}
       {job?.status === "cancelled" && <p className="muted" role="status">変換を中止しました。</p>}

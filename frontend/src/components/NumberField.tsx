@@ -3,7 +3,8 @@ import { clamp } from "../format";
 
 interface Props {
   label: string;
-  value: number;
+  hideLabel?: boolean;
+  value: number | null; // nullは空欄（まとめて変える欄で、値がばらばらのとき）
   min: number;
   max: number;
   step: number;
@@ -12,8 +13,8 @@ interface Props {
 }
 
 /** 入力の途中では値を変えず、確定（Enter・フォーカス移動）したときに範囲内へ丸める。 */
-export default function NumberField({ label, value, min, max, step, unit, onChange }: Props) {
-  const shown = String(Number(value.toFixed(2)));
+export default function NumberField({ label, hideLabel, value, min, max, step, unit, onChange }: Props) {
+  const shown = value === null ? "" : String(Number(value.toFixed(2)));
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
 
@@ -22,15 +23,16 @@ export default function NumberField({ label, value, min, max, step, unit, onChan
     if (text.trim() === "" || !Number.isFinite(typed)) return setText(shown);
     const next = clamp(typed, min, max);
     setText(String(next));
-    if (next !== Number(shown)) onChange(next);
+    if (String(next) !== shown) onChange(next);
   };
 
   return (
     <label className="number">
-      <span>{label}</span>
+      {!hideLabel && <span>{label}</span>}
       <span className="number-box">
         <input
           type="number"
+          aria-label={label}
           value={text}
           min={min}
           max={max}

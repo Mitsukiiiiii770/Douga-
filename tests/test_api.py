@@ -155,3 +155,90 @@ def test_work_folder_is_removed_on_exit_and_after_a_crash(temp, tmp_path, clip):
         assert len(list(temp.iterdir())) == 2  # 動作中の2つは残る
     running.close()
     assert list(temp.iterdir()) == []
+
+
+IMAGE_SETTINGS = {"width": 64, "loop": 0, "engine": "gifski", "quality": 90,
+                  "fit": "contain", "background": "white"}
+
+
+def add_image(client, path, name=None):
+    return client.post("/api/images", params={"name": name or path.name}, content=path.read_bytes())
+
+
+def test_images_to_gif(client, clip, tmp_path):
+    images = [add_image(client, clip.parent / f"image{i}.png", f"写真{i}.png").json() for i in (1, 2, 3)]
+    assert (images[0]["name"], images[0]["width"], images[0]["height"]) == ("写真1.png", 640, 480)
+    preview = client.get(f"/api/images/{images[0]['id']}/preview")
+    assert preview.headers["content-type"] == "image/webp"
+
+    body = {"images": [{"id": i["id"], "seconds": 0.5} for i in reversed(images)], **IMAGE_SETTINGS}
+    assert client.post("/api/images/estimate", json=body).json()["size"] > 100
+    job = wait(client, client.post("/api/images/jobs", json=body).json())
+    assert (job["status"], job["name"]) == ("done", "写真3.gif")
+
+    client.delete(f"/api/images/{images[0]['id']}")
+    response = client.post("/api/images/jobs", json=body)
+    assert response.status_code == 404
+
+
+def test_only_one_kind_of_material_is_kept(client, clip, temp):
+    image = add_image(client, clip.parent / "image1.png").json()
+    source = upload(client, clip).json()
+    assert client.get(f"/api/images/{image['id']}/preview").status_code == 404
+    add_image(client, clip.parent / "image1.png")
+    assert client.get(f"/api/sources/{source['id']}/video").status_code == 404
+    wait_until(lambda: len(list(temp.rglob("source.*"))) == 1)
+
+
+def test_bad_image_keeps_current_video(client, clip):
+    source = upload(client, clip).json()
+    response = add_image(client, clip, "動画.mp4")
+    assert response.status_code == 400
+    assert "動画.mp4" in response.json()["message"]
+    assert client.get(f"/api/sources/{source['id']}/video").status_code == 200
+
+
+def test_fetch_video_by_url(client, clip, media_url, temp):
+    old = upload(client, clip).json()
+    url = f"{media_url}/clip.mp4"
+    page = client.post("/api/url", json={"url": url}).json()
+    assert (page["kind"], page["title"], round(page["duration"])) == ("video", "clip", 12)
+
+    body = {"url": url, "title": "v1.2 の紹介", "start": 3, "end": 5}
+    job = wait(client, client.post("/api/url/fetch", json=body).json())
+    assert job["status"] == "done", job["message"]
+    source = job["source"]
+    assert source["name"] == "v1.2 の紹介.mp4"
+    assert source["duration"] == pytest.approx(2, abs=0.1)
+    assert client.get(f"/api/sources/{old['id']}/video").status_code == 404
+
+    request = {"source_id": source["id"], **SETTINGS}
+    assert wait(client, client.post("/api/jobs", json=request).json())["name"] == "v1.2 の紹介.gif"
+    wait_until(lambda: len(list(temp.rglob("source.*"))) == 1)
+
+
+def test_fetch_image_by_url(client, media_url):
+    found = client.post("/api/url", json={"url": f"{media_url}/image2.png"}).json()
+    assert (found["kind"], found["image"]["name"], found["image"]["width"]) == ("image", "image2.png", 800)
+    assert client.get(f"/api/images/{found['image']['id']}/preview").status_code == 200
+
+
+def test_url_failures(client, clip, media_url):
+    current = upload(client, clip).json()
+    response = client.post("/api/url", json={"url": f"{media_url}/none.mp4"})
+    assert (response.status_code, response.json()["update_may_help"]) == (400, True)
+    response = client.post("/api/url", json={"url": "file:///C:/secret.mp4"})
+    assert (response.status_code, response.json()["update_may_help"]) == (400, False)
+    body = {"url": f"{media_url}/clip.mp4", "title": "x", "start": 50, "end": 52}
+    job = wait(client, client.post("/api/url/fetch", json=body).json())
+    assert (job["status"], job["update_may_help"]) == ("error", True)
+    assert client.get(f"/api/sources/{current['id']}/video").status_code == 200
+
+
+def test_screen_is_always_up_to_date(tmp_path, temp):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("画面", encoding="utf-8")
+    with TestClient(create_app(tmp_path / "output", dist), base_url="http://127.0.0.1") as client:
+        response = client.get("/")
+        assert (response.text, response.headers["cache-control"]) == ("画面", "no-cache")

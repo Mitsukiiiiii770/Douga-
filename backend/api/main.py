@@ -7,11 +7,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from backend.core.errors import GifmakerError
+from backend.core.errors import FetchError, GifmakerError
 from backend.core.tools import missing_tools
 
 from .jobs import NotFoundError, Workspace
@@ -45,6 +45,15 @@ class LocalOnly:
         await self.app(scope, receive, send)
 
 
+class Screen(StaticFiles):
+    """画面の配信。作り直した画面がすぐ出るよう、ブラウザに毎回更新を確かめさせる。"""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def _ignore_disconnects(loop: asyncio.AbstractEventLoop, context: dict) -> None:
     """動画の読み込みをブラウザが途中でやめると、Windowsでは無害なエラーが毎回出るので隠す。"""
     if not isinstance(context.get("exception"), ConnectionResetError):
@@ -55,7 +64,7 @@ def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         asyncio.get_running_loop().set_exception_handler(_ignore_disconnects)
-        for message in missing_tools(("ffmpeg", "ffprobe", "gifski")).values():
+        for message in missing_tools().values():
             logger.error(message)
         app.state.workspace = Workspace(output_dir)
         yield
@@ -67,7 +76,10 @@ def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend
 
     @app.exception_handler(GifmakerError)
     async def on_known_error(_: Request, error: GifmakerError) -> JSONResponse:
-        return JSONResponse({"message": str(error)}, 404 if isinstance(error, NotFoundError) else 400)
+        return JSONResponse(
+            {"message": str(error), "update_may_help": isinstance(error, FetchError)},
+            404 if isinstance(error, NotFoundError) else 400,
+        )
 
     @app.exception_handler(HTTPException)
     async def on_http_error(_: Request, error: HTTPException) -> JSONResponse:
@@ -78,7 +90,7 @@ def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend
         return JSONResponse({"message": "設定の値が正しくありません。数値を確認してください。"}, 422)
 
     if dist.is_dir():
-        app.mount("/", StaticFiles(directory=dist, html=True))
+        app.mount("/", Screen(directory=dist, html=True))
     else:
         @app.get("/")
         def not_built() -> HTMLResponse:

@@ -11,7 +11,7 @@
 
 - バックエンド: Python 3.12 + FastAPI（uvで管理）
 - フロント: Vite + React + TypeScript
-- 変換: ffmpeg（切り出し・縮小・予備のGIF変換）、gifski（既定のGIF変換）、yt-dlp（URL取り込み）をsubprocessで呼ぶ
+- 変換: ffmpeg（切り出し・縮小・予備のGIF変換）、gifski（既定のGIF変換）、yt-dlp（URL取り込み）をsubprocessで呼ぶ。画像の読み込みと大きさの統一はPillow
 
 処理の流れ: 取り込み → 前処理（ffmpegで区間だけ切り出して縮小） → 変換（gifskiまたはffmpeg） → 出力
 
@@ -26,13 +26,20 @@
 
 - 外部ツールは `tools/` の実行ファイルを優先し、無ければPATHから探す。探索は `backend/core/tools.py` だけで行う
 - gifskiが無くてもffmpegだけで動くようにする（gifskiはAGPL-3.0。将来配布する場合に外せるように）
-- 重い動画で止まらないよう、必ず区間の切り出しと縮小を先に行う。1回の変換は最長60秒
+- 重い動画で止まらないよう、必ず区間の切り出しと縮小を先に行う。1回の変換は最長60秒、画像は200枚・合計300秒まで
 - 変換方式の既定はgifski。計画書ではffmpegが「高速」だったが、実測ではgifskiの方が速く、容量も小さかった（下の表）
 - gifskiは幅を省くと約800x600に縮めるので、必ず `--width` を渡す
 - `backend/core` はFastAPIに依存させない。CLIとAPIは同じ関数を呼ぶ
 - 出力GIFは作業ファイルとは別の `output/` に残す。「完了後に削除」の対象は作業ファイルだけ
 - 容量見積もりは計算式ではなく、範囲の3か所を8コマずつ実際に変換して求める（映像の中身で何倍も変わるため）
 - 変換ジョブは1つずつ実行する。中止は進捗の通知の中で例外を出して行い、中止後の失敗はすべて「中止」と扱う
+- 素材は「動画1本」か「画像の集まり」のどちらか一方だけを持つ。もう一方を開くと、前の素材は消える
+- 画像の表示秒数は、同じコマを秒数ぶん並べて表す（gifskiが1コマにまとめ、時間も合算する）。0.1秒きざみ
+- 画像の縦横比は1枚目に合わせる。違う形の画像は、余白を足すか、はみ出しを切る
+- ffmpegのpalettegenは `stats_mode=diff` を使わない（最後に切り替わった絵の色が抜ける）
+- URLの動画は、題名と長さだけを先に調べ、利用者が決めた区間（最長120秒）だけを取る。yt-dlpは何も取れなくても成功を返すことがあるので、必ず中身を確かめる
+- 外部ツールを止めるときは子プロセスごと止める（yt-dlpは中でffmpegを動かす）
+- テストは外部サイトにつながない。URL取り込みは `tests/media_server.py` で試す
 - 読み込んだ元動画は設定を変えて再変換できるよう保持し、別の素材を開いたときと終了時に消す
 - ブラウザで再生できない形式は、画面側が再生に失敗したときだけ、プレビュー用の軽いmp4を作って表示する
 - URLはhttp/httpsだけ受け付け、`--` の後ろに置いてツールに渡す（オプションとして解釈させない）
@@ -58,8 +65,8 @@ gifmaker/
 │  │  ├─ preview.py       # 再生できない形式のプレビュー用mp4
 │  │  ├─ convert.py       # 前処理 → gifski / ffmpeg
 │  │  ├─ estimate.py      # 容量の見積もり（フェーズ2）、目標容量モード（フェーズ4）
-│  │  ├─ images.py        # 画像 → コマ送り（フェーズ3）
-│  │  └─ fetch.py         # URL取り込み（フェーズ3）
+│  │  ├─ images.py        # 画像 → コマ送り
+│  │  └─ fetch.py         # URL取り込み、yt-dlpの更新
 │  ├─ api/
 │  │  ├─ main.py          # FastAPI本体。frontend/dist も配信
 │  │  ├─ routes.py
@@ -69,7 +76,8 @@ gifmaker/
 │  └─ src/
 │     ├─ App.tsx
 │     ├─ api.ts
-│     └─ components/      # DropZone, RangePicker, SettingsPanel, ExportPanel, NumberField
+│     └─ components/      # DropZone, RangePicker, SettingsPanel, ExportPanel, NumberField,
+                          # VideoEditor, ImageEditor, UrlPanel
 ├─ samples/               # テスト用の短い動画・画像（ffmpegで生成）
 ├─ tests/
 ├─ tools/                 # 実行ファイル置き場（git管理外）
@@ -95,7 +103,7 @@ gifmaker/
 - gifskiは `tools/gifski.exe`（1.34.0）。wingetの `ImageOptim.gifski` はGUI版でコマンドから呼べない。作り直すときは
   `cargo install gifski --locked --root tools` を実行し、`tools/bin/gifski.exe` を `tools/` に移す
 - Claudeデスクトップアプリの中から `%APPDATA%` に書くと隔離領域に入り、`uv python install` が失敗する。通常のターミナルで実行する
-- uv・yt-dlpはwingetで導入。導入前から開いていたターミナルやアプリは、再起動するまでPATHに出てこない
+- uv・yt-dlpはwingetで導入。導入前から開いていたターミナルは、開き直すまでPATHに出てこない（アプリ側は登録済みのPATHも見るので動く）
 
 ### 変換時間の実測（2026-12-17、10秒・幅480px・12fps、目標30秒以内）
 
@@ -123,8 +131,8 @@ gifmaker/
 - [x] 容量見積もり、進み具合の表示
 
 ### フェーズ3 URLと画像
-- [ ] yt-dlpの区間ダウンロード、画像の直リンク、更新ボタンと「更新して再試行」の案内
-- [ ] 画像の並べ替え、1枚ごとの表示秒数、サイズの統一
+- [x] yt-dlpの区間ダウンロード、画像の直リンク、更新ボタンと「更新して再試行」の案内
+- [x] 画像の並べ替え、1枚ごとの表示秒数、サイズの統一
 
 ### フェーズ4 編集機能
 - [ ] 切り抜き、速度（0.5〜2倍）、逆再生、往復再生、文字入れ

@@ -9,3 +9,10 @@ export function formatTime(seconds: number) {
 }
 
 export const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+/** "1:23.5" や "83.5" を秒にする。読めなければnull。 */
+export function parseTime(text: string): number | null {
+  const parts = text.trim().replace(/[０-９．：]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).split(":");
+  if (parts.length > 3 || !parts.every((p) => /^\d+(\.\d+)?$/.test(p))) return null;
+  return parts.reduce((total, p) => total * 60 + Number(p), 0);
+}

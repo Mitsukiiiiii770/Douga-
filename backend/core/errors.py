@@ -13,5 +13,9 @@ class ToolFailedError(GifmakerError):
     """外部ツールが失敗した。"""
 
 
+class FetchError(GifmakerError):
+    """URLから取り込めない。yt-dlpの更新で直る可能性がある。"""
+
+
 class InvalidInputError(GifmakerError):
     """入力ファイルや設定に問題がある。"""
