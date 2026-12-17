@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+frontend/dist/
+tools/*
+!tools/.gitkeep
+output/*
+!output/.gitkeep
+*.log
+release/
+samples/*
+!samples/.gitkeep

@@ -1,0 +1,56 @@
+# 「editor-v1.0.1」のような印（タグ）が付いたら、配布物を作ってReleaseに載せる。
+#
+# このソースは、Dougaのリポジトリの editor ブランチに置いている。Dougaと混ざらないよう、次を守る。
+#   - 印は editor-v で始める。v で始めると、Dougaのインストーラの公開と紛らわしい
+#   - Releaseは「プレリリース」にする。インストーラ版のDougaは「最新のRelease」を自分の更新として
+#     読むので、ここに載せた物が最新になると、Dougaの更新が止まる
+name: editor release
+
+on:
+  push:
+    tags: ['editor-v*']
+
+permissions:
+  contents: write
+
+concurrency: editor-release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 配布物を作る
+        shell: bash
+        run: |
+          uv sync --frozen
+          version=$(uv run python -c "from backend.version import VERSION; print(VERSION)" | tr -d '\r')
+          if [ "editor-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::印 $GITHUB_REF_NAME と backend/version.py の $version が違います"
+            exit 1
+          fi
+          uv run python scripts/release.py
+
+      # Dougaがいつも同じURLで最新版を見つけられるよう、1つのReleaseを使い回す。
+      # 案内（latest.json）は最後に差し替える。先に替えると、まだ無いZIPを指してしまう
+      - name: Releaseに載せる
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHELF: editor-latest
+        run: |
+          if ! gh release view "$SHELF" > /dev/null 2>&1; then
+            gh release create "$SHELF" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "editor（Dougaの編集機能）" \
+              --notes "Dougaの編集機能の配布物です。Dougaが自動で取り込みます。Douga本体ではありません。"
+          fi
+          gh release upload "$SHELF" release/*.zip --clobber
+          gh release upload "$SHELF" release/latest.json --clobber

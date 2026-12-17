@@ -1,0 +1,100 @@
+"""組み立て（タイムライン）の型と、入力の確かめ方。
+
+画面から来る値は、空欄・打ち間違い・前のファイルの消し忘れが混ざる。
+ffmpeg に渡してから落ちると、利用者には何が悪かったのか分からない。
+ここを必ず通してから渡す。
+"""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from backend.core.errors import BadTimeline
+
+# 1 本に並べられる切り抜きの数。多すぎると filter_complex が長くなりすぎる
+MAX_CLIPS = 200
+# 書き出しの大きさの上限
+MAX_SIZE = 7680
+MAX_FPS = 120
+
+
+@dataclass
+class Clip:
+    """元の動画の、ここからここまで。"""
+
+    source: Path
+    start: float = 0.0
+    end: float = 0.0
+    volume: float = 1.0
+
+    @property
+    def seconds(self) -> float:
+        return max(self.end - self.start, 0.0)
+
+
+@dataclass
+class Timeline:
+    """並べた切り抜きと、書き出す形。"""
+
+    clips: list[Clip] = field(default_factory=list)
+    width: int = 1280
+    height: int = 720
+    fps: int = 30
+
+    @property
+    def seconds(self) -> float:
+        return sum(clip.seconds for clip in self.clips)
+
+
+def timeline_from(data: dict) -> Timeline:
+    """画面から来た形を、そのまま使える形に直す。"""
+    if not isinstance(data, dict):
+        raise BadTimeline("組み立ての指定が読み取れません。")
+
+    clips = [_clip_from(raw, index) for index, raw in enumerate(data.get("clips") or [])]
+    if not clips:
+        raise BadTimeline("書き出すものがありません。動画を 1 つ以上並べてください。")
+    if len(clips) > MAX_CLIPS:
+        raise BadTimeline(f"並べられるのは {MAX_CLIPS} 個までです。分けて書き出してください。")
+
+    return Timeline(
+        clips=clips,
+        width=_even(_number(data.get("width"), 1280, 16, MAX_SIZE, "横幅")),
+        height=_even(_number(data.get("height"), 720, 16, MAX_SIZE, "縦幅")),
+        fps=int(_number(data.get("fps"), 30, 1, MAX_FPS, "1 秒あたりの枚数")),
+    )
+
+
+def _clip_from(raw: dict, index: int) -> Clip:
+    where = f"{index + 1} 個目"
+    if not isinstance(raw, dict) or not raw.get("source"):
+        raise BadTimeline(f"{where}の元の動画が決まっていません。")
+    start = _number(raw.get("start"), 0.0, 0.0, None, f"{where}の開始位置")
+    end = _number(raw.get("end"), 0.0, 0.0, None, f"{where}の終了位置")
+    if end <= start:
+        raise BadTimeline(f"{where}の長さが 0 です。終了位置を開始位置より後ろにしてください。")
+    return Clip(
+        source=Path(raw["source"]),
+        start=start,
+        end=end,
+        volume=_number(raw.get("volume"), 1.0, 0.0, 4.0, f"{where}の音量"),
+    )
+
+
+def _number(value, fallback: float, low: float, high: float | None, label: str) -> float:
+    if value is None or value == "":
+        return fallback
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise BadTimeline(f"{label}に数字でないものが入っています。") from None
+    if number != number or number in (float("inf"), float("-inf")):
+        raise BadTimeline(f"{label}の値が正しくありません。")
+    if number < low or (high is not None and number > high):
+        top = "" if high is None else f"〜{high:g}"
+        raise BadTimeline(f"{label}は {low:g}{top} の間で指定してください。")
+    return number
+
+
+def _even(value: float) -> int:
+    """mp4 は幅も高さも偶数でないと書き出せない。"""
+    return int(value) // 2 * 2

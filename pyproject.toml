@@ -1,0 +1,22 @@
+[project]
+name = "editor"
+version = "0.1.0"
+description = "ダウンロードした動画を切って・つないで・テロップを入れる、自分専用のローカルWebアプリ"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.168.1",
+    "uvicorn>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
