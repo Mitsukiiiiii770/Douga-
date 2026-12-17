@@ -505,6 +505,8 @@ module.exports = {
   SAMPLE_SECONDS,
   outputPathFor,
   parseProgress,
+  // GIF づくりでも同じ走らせ方をする。2 か所で書くと進捗や中止の扱いがずれる
+  runFfmpeg,
   process,
   upscaleWithEsrgan,
   PostProcessError

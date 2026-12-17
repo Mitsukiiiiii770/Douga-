@@ -35,6 +35,12 @@ const DEFAULTS = {
   showBookmarkBar: true,
   // 履歴を 1 件消したとき、同じ URL をまとめて消すか
   historyRemoveAll: false,
+  /* ===== GIF ここから ===== */
+  // GIF づくりを出すか。うまくいかなければこれだけで引っ込められる
+  gifMaker: true,
+  // 最近作った GIF [{ filePath, source, size, at, options }]
+  recentGifs: [],
+  /* ===== GIF ここまで ===== */
   // ダウンロードタブの札そのものを出すか。
   // うまくいかなかったときに、これだけで丸ごと引っ込められる
   homeCards: true,

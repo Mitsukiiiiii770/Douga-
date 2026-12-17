@@ -19,6 +19,10 @@ const queue = require('./queue');
 const bridge = require('./bridge');
 const cookies = require('./cookies');
 const postprocess = require('./postprocess');
+/* ===== GIF ここから ===== */
+const gif = require('./gif');
+const gifShared = require('../shared/gif');
+/* ===== GIF ここまで ===== */
 const browse = require('./browse');
 const browseStore = require('./browse-store');
 const passwords = require('./passwords');
@@ -813,6 +817,47 @@ ipcMain.handle('postprocess:sample', async (_event, { filePath, duration } = {})
     return { ok: false, error: err.message };
   }
 });
+
+/* ===== GIF ここから（手順は docs/remove-gif.ja.md） ===== */
+
+/** 走っている GIF づくり。止められるように控える */
+let gifRun = null;
+
+ipcMain.handle('gif:choices', () => ({
+  widths: gifShared.WIDTHS,
+  rates: gifShared.RATES,
+  palettes: gifShared.PALETTES,
+  maxSeconds: gifShared.MAX_SECONDS
+}));
+
+ipcMain.handle('gif:make', async (_event, { filePath, duration, options } = {}) => {
+  if (gifRun) return { ok: false, error: '前の GIF をまだ作っています。' };
+  const controller = new AbortController();
+  gifRun = controller;
+  try {
+    const result = await gif.make(filePath, options, {
+      duration,
+      onProgress: (p) => send('gif:progress', p),
+      signal: controller.signal
+    });
+    return { ok: true, ...result };
+  } catch (err) {
+    return { ok: false, error: err.canceled ? 'キャンセルしました。' : err.message };
+  } finally {
+    gifRun = null;
+  }
+});
+
+ipcMain.handle('gif:cancel', () => {
+  if (!gifRun) return false;
+  gifRun.abort();
+  return true;
+});
+
+ipcMain.handle('gif:recent', () => gif.pruneMissing());
+ipcMain.handle('gif:forget', (_event, filePath) => gif.forget(filePath));
+
+/* ===== GIF ここまで ===== */
 
 ipcMain.handle('binaries:install', async (_event, which) => {
   const onProgress = (p) => send('binaries:progress', p);

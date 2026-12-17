@@ -16,6 +16,12 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- GIF export: cut a range out of a finished download and write it as a GIF. Two passes
+  (palettegen then paletteuse) so colours come from the actual frames rather than a
+  fixed 256-colour table; width, frame rate, palette mode, dithering and loop count are
+  settable, with a rough size estimate shown before the run. Output lands beside the
+  source video and never overwrites an existing file. Covered by an integration check
+  that drives the real ffmpeg and reads the GIF header back
 - Configurable cards on the download tab, filling the space that used to be blank.
   Eight kinds (running jobs, recent downloads, frequently visited sites, videos seen
   but not fetched, bookmarks, custom links, a free-text note, save-folder free space);

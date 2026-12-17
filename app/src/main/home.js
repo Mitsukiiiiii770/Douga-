@@ -12,6 +12,9 @@ const fs = require('fs');
 const path = require('path');
 const browseStore = require('./browse-store');
 const settings = require('./settings');
+/* ===== GIF ここから ===== */
+const gif = require('./gif');
+/* ===== GIF ここまで ===== */
 const { urlKey } = require('../shared/url-key');
 
 /** 1 枚の札に出す件数。多く出しても読まれない */
@@ -126,6 +129,9 @@ function collect(types, jobs) {
   if (want.has('unfetched')) out.unfetched = unfetched(list);
   if (want.has('bookmarks')) out.bookmarks = bookmarks();
   if (want.has('disk')) out.disk = disk();
+  /* ===== GIF ここから ===== */
+  if (want.has('gifs')) out.gifs = gif.pruneMissing().slice(0, PER_CARD);
+  /* ===== GIF ここまで ===== */
   return out;
 }
 

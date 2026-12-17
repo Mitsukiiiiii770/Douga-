@@ -643,6 +643,9 @@ function renderJob(job) {
     }
     // 高画質化は数時間かかることがある。効くかどうかを先に短く試せるように
     addButton('10秒お試し', (event) => runSample(job, event.currentTarget));
+    /* ===== GIF ここから ===== */
+    if (gifState.on) addButton('GIF', () => openGifDialog(job).catch(() => {}));
+    /* ===== GIF ここまで ===== */
   }
   if (!ACTIVE_STATUSES.includes(job.status)) {
     addButton('削除', () => api.jobs.remove(job.id));
@@ -763,6 +766,10 @@ async function loadSettings() {
   $('restore-tabs').checked = s.restoreTabs === true;
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('history-remove-all').checked = s.historyRemoveAll === true;
+  /* ===== GIF ここから ===== */
+  $('gif-maker-on').checked = s.gifMaker !== false;
+  applyGifMaker(s.gifMaker !== false);
+  /* ===== GIF ここまで ===== */
   $('home-cards-on').checked = s.homeCards !== false;
   $('danmaku').checked = s.danmaku === true;
   $('danmaku-seconds').value = s.danmakuSeconds ?? 8;
@@ -1677,6 +1684,154 @@ $('browse-panel-clear').addEventListener('click', async () => {
 
 
 
+
+/* ===== GIF ここから =====
+ *
+ * うまくいかなかったときに切り離せるようにしてある。
+ * 設定の「完了したものから GIF を作れるようにする」を切れば動きとしては止まる。
+ * 丸ごと消すときの手順は docs/remove-gif.ja.md にある。
+ */
+
+/* ---------------- GIF づくり ---------------- */
+
+const gifState = { job: null, running: false, choices: null, on: true };
+
+/** 選択肢は主処理が持っている。画面側で書き写すとずれる */
+async function loadGifChoices() {
+  if (gifState.choices) return gifState.choices;
+  gifState.choices = await api.gif.choices();
+  const fill = (id, values, label) => {
+    const select = $(id);
+    select.innerHTML = '';
+    for (const value of values) {
+      const option = document.createElement('option');
+      option.value = typeof value === 'object' ? value.id : value;
+      option.textContent = label(value);
+      select.appendChild(option);
+    }
+  };
+  fill('gif-width', gifState.choices.widths, (v) => `${v} px`);
+  fill('gif-fps', gifState.choices.rates, (v) => `${v} 枚`);
+  fill('gif-palette', gifState.choices.palettes, (v) => `${v.name}（${v.about}）`);
+  return gifState.choices;
+}
+
+function gifOptions() {
+  return {
+    start: Number($('gif-start').value) || 0,
+    seconds: Number($('gif-seconds').value) || 3,
+    width: Number($('gif-width').value),
+    fps: Number($('gif-fps').value),
+    palette: $('gif-palette').value,
+    loop: Number($('gif-loop').value) || 0,
+    dither: $('gif-dither').checked
+  };
+}
+
+/** 作る前に、どれくらいになりそうかを出す */
+function refreshGifEstimate() {
+  const job = gifState.job;
+  const options = api.gif.normalize(gifOptions(), { duration: job ? job.duration : 0 });
+  $('gif-estimate').textContent =
+    `${options.width} px ／ ${options.fps} 枚/秒 ／ ${options.seconds} 秒 ＝ およそ ` +
+    `${api.gif.formatBytes(api.gif.estimate(options))}（中身によって大きく変わります）`;
+  const warn = api.gif.warnFor(options);
+  $('gif-warn').textContent = warn;
+  $('gif-warn').hidden = !warn;
+}
+
+async function openGifDialog(job) {
+  // 選択肢は初回だけ読む。開くたびに聞きに行く必要はない
+  await loadGifChoices();
+  gifState.job = job;
+  $('gif-source').textContent = job.title || job.filePath;
+  // 真ん中あたりから。頭は題字やロゴのことが多い
+  const middle = job.duration ? Math.max(0, Math.round(job.duration / 2) - 1) : 0;
+  $('gif-start').value = middle;
+  $('gif-seconds').value = 3;
+  $('gif-loop').value = 0;
+  $('gif-dither').checked = true;
+  $('gif-result').hidden = true;
+  $('gif-progress').hidden = true;
+  $('gif-dialog').hidden = false;
+  refreshGifEstimate();
+}
+
+function closeGifDialog() {
+  $('gif-dialog').hidden = true;
+  gifState.job = null;
+}
+
+$('gif-close').addEventListener('click', closeGifDialog);
+$('gif-dialog').addEventListener('click', (event) => {
+  // 枠の外を押したら閉じる。作っている最中は閉じない
+  if (event.target === $('gif-dialog') && !gifState.running) closeGifDialog();
+});
+
+for (const id of ['gif-start', 'gif-seconds', 'gif-width', 'gif-fps', 'gif-palette', 'gif-dither']) {
+  $(id).addEventListener('change', refreshGifEstimate);
+  $(id).addEventListener('input', refreshGifEstimate);
+}
+
+api.gif.onProgress((p) => {
+  if (!gifState.running) return;
+  $('gif-progress').hidden = false;
+  $('gif-progress-fill').style.width = `${Math.max(0, Math.min(100, p.percent || 0))}%`;
+});
+
+$('gif-run').addEventListener('click', async () => {
+  const job = gifState.job;
+  if (!job || gifState.running) return;
+  gifState.running = true;
+  $('gif-run').disabled = true;
+  $('gif-stop').hidden = false;
+  $('gif-result').hidden = true;
+  $('gif-progress').hidden = false;
+  $('gif-progress-fill').style.width = '0%';
+
+  const result = await api.gif.make({
+    filePath: job.filePath,
+    duration: job.duration,
+    options: gifOptions()
+  });
+
+  gifState.running = false;
+  $('gif-run').disabled = false;
+  $('gif-stop').hidden = true;
+  $('gif-progress').hidden = true;
+
+  const note = $('gif-result');
+  note.hidden = false;
+  note.innerHTML = '';
+  if (!result.ok) {
+    note.appendChild(textNode('span', result.error || '作れませんでした。'));
+    return;
+  }
+  note.appendChild(textNode('span', `できました（${api.gif.formatBytes(result.size)}）`));
+  const open = textNode('button', '開く', 'ghost small');
+  open.addEventListener('click', () => api.shell.openPath(result.filePath));
+  const where = textNode('button', 'フォルダ', 'ghost small');
+  where.addEventListener('click', () => api.shell.showItem(result.filePath));
+  note.append(' ', open, where);
+  if (typeof renderHome === 'function') renderHome().catch(() => {});
+});
+
+$('gif-stop').addEventListener('click', () => api.gif.cancel());
+
+function applyGifMaker(on) {
+  gifState.on = on;
+  if (!on) closeGifDialog();
+}
+
+$('gif-maker-on').addEventListener('change', async (event) => {
+  await api.settings.set({ gifMaker: event.target.checked });
+  applyGifMaker(event.target.checked);
+  // 出し入れはボタンの有無なので、並んでいる分を描き直す
+  for (const job of state.jobs.values()) renderJob(job);
+});
+
+/* ===== GIF ここまで ===== */
+
 /* ===== 札 ここから =====
  *
  * うまくいかなかったときに切り離せるようにしてある。
@@ -1948,6 +2103,32 @@ function fillDisk(body, info) {
   body.appendChild(open);
 }
 
+/* ===== GIF ここから ===== */
+function fillGifs(body, list) {
+  if (!list || !list.length) {
+    return emptyLine(body, 'キューの完了済みにある「GIF」から作れます。');
+  }
+  for (const item of list) {
+    const row = rowFor(
+      item.filePath.split(/[\\/]/).pop(),
+      api.gif.formatBytes(item.size),
+      () => api.shell.openPath(item.filePath)
+    );
+    const where = textNode('button', 'フォルダ', 'ghost small');
+    where.addEventListener('click', () => api.shell.showItem(item.filePath));
+    row.appendChild(where);
+    const drop = textNode('button', '×', 'ghost small');
+    drop.title = 'この一覧から外す（ファイルは消えません）';
+    drop.addEventListener('click', async () => {
+      await api.gif.forget(item.filePath);
+      renderHome();
+    });
+    row.appendChild(drop);
+    body.appendChild(row);
+  }
+}
+/* ===== GIF ここまで ===== */
+
 /** 組み替えの選択肢 */
 async function renderHomePicker() {
   const host = $('home-choices');
@@ -1996,6 +2177,9 @@ async function renderHome() {
     else if (card.type === 'links') fillLinks(body, cfg.homeLinks || []);
     else if (card.type === 'note') fillNote(body, cfg.homeNote || '');
     else if (card.type === 'disk') fillDisk(body, data.disk);
+    /* ===== GIF ここから ===== */
+    else if (card.type === 'gifs') fillGifs(body, data.gifs);
+    /* ===== GIF ここまで ===== */
     host.appendChild(box);
   });
 

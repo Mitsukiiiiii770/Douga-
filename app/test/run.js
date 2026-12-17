@@ -37,6 +37,7 @@ const suites = [
   'danmaku.test.js',
   'widgets.test.js',
   'home.test.js',
+  'gif.test.js',
   'preload.test.js',
   'clipboard.test.js',
   'extension.test.js',

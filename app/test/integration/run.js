@@ -30,6 +30,10 @@ const binaries = require('../../src/main/binaries');
 const engine = require('../../src/main/engine');
 const hls = require('../../src/main/hls');
 const postprocess = require('../../src/main/postprocess');
+/* ===== GIF ここから ===== */
+const gif = require('../../src/main/gif');
+const gifShared = require('../../src/shared/gif');
+/* ===== GIF ここまで ===== */
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'douga-integration-'));
 const mediaDir = path.join(work, 'media');
@@ -125,6 +129,76 @@ fs.mkdirSync(outDir, { recursive: true });
         fs.statSync(sample.original).size < fs.statSync(withCover).size,
       '切り出しただけなので元より小さい'
     );
+    /* ===== GIF ここから ===== */
+    group('GIF にする（本物の ffmpeg で）');
+    let made = null;
+    let gifError = '';
+    try {
+      made = await gif.make(withCover, { start: 0.5, seconds: 1, width: 240, fps: 8 }, {
+        duration: 3
+      });
+    } catch (err) {
+      gifError = err.message;
+    }
+    check('落ちずに通る', !gifError, gifError);
+    check('ファイルができる', !!made && fs.existsSync(made.filePath), made && made.filePath);
+    check('中身がある', !!made && made.size > 0, made && made.size);
+    check(
+      '本当に GIF になっている',
+      !!made && fs.readFileSync(made.filePath).subarray(0, 6).toString('latin1').startsWith('GIF8'),
+      '拡張子だけ付いていても意味がない'
+    );
+    check(
+      '色表を残さない',
+      !!made && !fs.existsSync(path.join(path.dirname(made.filePath), 'palette.png')),
+      '中間物は使い道がない'
+    );
+
+    // 同じ場所にもう一度作る。黙って上書きしないこと
+    let second = null;
+    try {
+      second = await gif.make(withCover, { start: 0.5, seconds: 1, width: 240, fps: 8 }, {
+        duration: 3
+      });
+    } catch {
+      /* 上で理由は出ている */
+    }
+    check('同じ指定でも上書きしない', !!second && second.filePath !== made.filePath, [
+      made && made.filePath,
+      second && second.filePath
+    ]);
+
+    // 指定した幅で出ているか。
+    //
+    // 最初は「幅を広げれば容量も増える」で測ろうとしたが、実際に試すと
+    // 逆になった（160px のほうが 320px より大きかった）。縮めるときの
+    // 補間で細かい模様が増え、GIF の圧縮が効きにくくなるためで、
+    // 容量の大小は中身次第で決まらない。確かなのは画素の数のほうなので、
+    // GIF の見出しに書かれている幅を直接読む。
+    let wide = null;
+    try {
+      wide = await gif.make(withCover, { start: 0.5, seconds: 1, width: 480, fps: 8 }, {
+        duration: 3
+      });
+    } catch {
+      /* 上で理由は出ている */
+    }
+    const gifWidth = (file) => fs.readFileSync(file).readUInt16LE(6);
+    check('指定した幅で出る', !!made && gifWidth(made.filePath) === 240, made && gifWidth(made.filePath));
+    check('広い指定なら広く出る', !!wide && gifWidth(wide.filePath) === 480, wide && gifWidth(wide.filePath));
+    check(
+      '縦は比率から決まる',
+      !!made && fs.readFileSync(made.filePath).readUInt16LE(8) === 180,
+      '320x240 の素材を幅 240 にすると 240x180 になる'
+    );
+    check(
+      '見積もりが桁で外れていない',
+      !!made &&
+        made.size > gifShared.estimateBytes({ seconds: 1, width: 240, fps: 8 }) / 10 &&
+        made.size < gifShared.estimateBytes({ seconds: 1, width: 240, fps: 8 }) * 10,
+      [made && made.size, gifShared.estimateBytes({ seconds: 1, width: 240, fps: 8 })]
+    );
+    /* ===== GIF ここまで ===== */
   } finally {
     site.server.close();
     try {

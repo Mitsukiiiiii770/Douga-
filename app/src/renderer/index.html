@@ -238,6 +238,58 @@
         </div>
       </section>
 
+      <!-- GIF ここから -->
+      <div class="gif-dialog" id="gif-dialog" hidden>
+        <div class="gif-box">
+          <div class="gif-head">
+            <strong>GIF を作る</strong>
+            <button id="gif-close" class="ghost small">閉じる</button>
+          </div>
+          <p class="muted" id="gif-source"></p>
+          <div class="gif-fields">
+            <label class="field">
+              <span>開始位置（秒）</span>
+              <input type="number" id="gif-start" min="0" step="0.5" />
+            </label>
+            <label class="field">
+              <span>長さ（秒）</span>
+              <input type="number" id="gif-seconds" min="0.5" step="0.5" />
+            </label>
+            <label class="field">
+              <span>横幅</span>
+              <select id="gif-width"></select>
+            </label>
+            <label class="field">
+              <span>1 秒あたりの枚数</span>
+              <select id="gif-fps"></select>
+            </label>
+            <label class="field">
+              <span>色の作り方</span>
+              <select id="gif-palette"></select>
+            </label>
+            <label class="field">
+              <span>繰り返し（0 で無限）</span>
+              <input type="number" id="gif-loop" min="0" max="100" step="1" />
+            </label>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="gif-dither" />
+            <span>粒を混ぜて色数の少なさをごまかす（ふつうは入れたまま）</span>
+          </label>
+          <p class="muted" id="gif-estimate"></p>
+          <p class="notice" id="gif-warn" hidden></p>
+          <div class="progress" id="gif-progress" hidden>
+            <div class="progress-fill" id="gif-progress-fill"></div>
+          </div>
+          <p class="notice" id="gif-result" hidden></p>
+          <div class="row">
+            <button id="gif-run" class="primary">作る</button>
+            <button id="gif-stop" class="ghost" hidden>中止</button>
+          </div>
+        </div>
+      </div>
+      <!-- GIF ここまで -->
+
       <!-- キュータブ -->
       <section class="panel" data-panel="queue">
         <div class="queue-head">
@@ -479,6 +531,12 @@
 
         <div class="setting-group">
           <h3>ダウンロード動作</h3>
+          <!-- GIF ここから -->
+          <label class="check">
+            <input type="checkbox" id="gif-maker-on" />
+            <span>完了したものから GIF を作れるようにする</span>
+          </label>
+          <!-- GIF ここまで -->
           <!-- 札 ここから -->
           <label class="check">
             <input type="checkbox" id="home-cards-on" />

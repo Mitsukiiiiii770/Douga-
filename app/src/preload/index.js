@@ -5,6 +5,9 @@ const loginBlocks = require('../shared/login-blocks');
 const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
 const widgetsShared = require('../shared/widgets');
+/* ===== GIF ここから ===== */
+const gifShared = require('../shared/gif');
+/* ===== GIF ここまで ===== */
 const foldering = require('../shared/foldering');
 
 /**
@@ -39,6 +42,23 @@ contextBridge.exposeInMainWorld('douga', {
     install: (which) => ipcRenderer.invoke('binaries:install', which),
     onProgress: listen('binaries:progress')
   },
+  /* ===== GIF ここから ===== */
+  /** 動画の一部を GIF にする */
+  gif: {
+    choices: () => ipcRenderer.invoke('gif:choices'),
+    make: (info) => ipcRenderer.invoke('gif:make', info),
+    cancel: () => ipcRenderer.invoke('gif:cancel'),
+    recent: () => ipcRenderer.invoke('gif:recent'),
+    forget: (filePath) => ipcRenderer.invoke('gif:forget', filePath),
+    onProgress: listen('gif:progress'),
+    // 見積もりと注意は共通のものを使う。画面側で書き写さない
+    normalize: (options, info) => gifShared.normalizeOptions(options, info),
+    estimate: (options) => gifShared.estimateBytes(options),
+    formatBytes: (value) => gifShared.formatBytes(value),
+    warnFor: (options) => gifShared.warnFor(options)
+  },
+  /* ===== GIF ここまで ===== */
+
   /* ===== 札 ここから ===== */
   /** ダウンロードタブに置く札 */
   home: {
