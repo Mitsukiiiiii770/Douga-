@@ -1101,8 +1101,33 @@ input[type="number"] {
 }
 /* ===== 札 ここまで ===== */
 
-/* ===== GIF ここから ===== */
-.gif-dialog {
+/* GIF タブ（gifmaker を枠の中に出す） */
+.panel[data-panel='gif'] {
+  padding: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel[data-panel='gif'].is-active {
+  display: flex;
+}
+
+#gif-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+
+.gif-setup {
+  margin: auto;
+  max-width: 460px;
+  padding: 20px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* ===== GIF切り出し ここから ===== */
+.gifclip-dialog {
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -1112,7 +1137,7 @@ input[type="number"] {
   padding: 20px;
   background: rgba(0, 0, 0, 0.55);
 }
-.gif-box {
+.gifclip-box {
   width: min(560px, 100%);
   max-height: 100%;
   overflow: auto;
@@ -1121,25 +1146,25 @@ input[type="number"] {
   border: 1px solid var(--border);
   border-radius: 12px;
 }
-.gif-head {
+.gifclip-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 6px;
 }
-.gif-fields {
+.gifclip-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 8px 12px;
   margin: 10px 0;
 }
-.gif-box .progress {
+.gifclip-box .progress {
   margin: 10px 0;
 }
-.gif-box .notice {
+.gifclip-box .notice {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-/* ===== GIF ここまで ===== */
+/* ===== GIF切り出し ここまで ===== */

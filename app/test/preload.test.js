@@ -18,7 +18,10 @@ const { group, check, done } = require('./helper');
 
 const SRC = path.resolve(__dirname, '..', 'src');
 const preload = fs.readFileSync(path.join(SRC, 'preload', 'index.js'), 'utf8');
-const renderer = fs.readFileSync(path.join(SRC, 'renderer', 'app.js'), 'utf8');
+// 画面の JavaScript は 2 つに分かれている。片方だけ見ると、もう片方の呼び間違いを見落とす
+const renderer = ['app.js', 'gif.js']
+  .map((name) => fs.readFileSync(path.join(SRC, 'renderer', name), 'utf8'))
+  .join('\n');
 const main = fs.readFileSync(path.join(SRC, 'main', 'index.js'), 'utf8');
 
 /** preload が公開している名前を読み取る（2 段までの入れ子） */

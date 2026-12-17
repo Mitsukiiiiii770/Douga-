@@ -30,10 +30,10 @@ const binaries = require('../../src/main/binaries');
 const engine = require('../../src/main/engine');
 const hls = require('../../src/main/hls');
 const postprocess = require('../../src/main/postprocess');
-/* ===== GIF ここから ===== */
-const gif = require('../../src/main/gif');
-const gifShared = require('../../src/shared/gif');
-/* ===== GIF ここまで ===== */
+/* ===== GIF切り出し ここから ===== */
+const gifClip = require('../../src/main/gif-clip');
+const gifClipShared = require('../../src/shared/gif-clip');
+/* ===== GIF切り出し ここまで ===== */
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'douga-integration-'));
 const mediaDir = path.join(work, 'media');
@@ -129,12 +129,12 @@ fs.mkdirSync(outDir, { recursive: true });
         fs.statSync(sample.original).size < fs.statSync(withCover).size,
       '切り出しただけなので元より小さい'
     );
-    /* ===== GIF ここから ===== */
+    /* ===== GIF切り出し ここから ===== */
     group('GIF にする（本物の ffmpeg で）');
     let made = null;
     let gifError = '';
     try {
-      made = await gif.make(withCover, { start: 0.5, seconds: 1, width: 240, fps: 8 }, {
+      made = await gifClip.make(withCover, { start: 0.5, seconds: 1, width: 240, fps: 8 }, {
         duration: 3
       });
     } catch (err) {
@@ -157,7 +157,7 @@ fs.mkdirSync(outDir, { recursive: true });
     // 同じ場所にもう一度作る。黙って上書きしないこと
     let second = null;
     try {
-      second = await gif.make(withCover, { start: 0.5, seconds: 1, width: 240, fps: 8 }, {
+      second = await gifClip.make(withCover, { start: 0.5, seconds: 1, width: 240, fps: 8 }, {
         duration: 3
       });
     } catch {
@@ -177,7 +177,7 @@ fs.mkdirSync(outDir, { recursive: true });
     // GIF の見出しに書かれている幅を直接読む。
     let wide = null;
     try {
-      wide = await gif.make(withCover, { start: 0.5, seconds: 1, width: 480, fps: 8 }, {
+      wide = await gifClip.make(withCover, { start: 0.5, seconds: 1, width: 480, fps: 8 }, {
         duration: 3
       });
     } catch {
@@ -194,11 +194,11 @@ fs.mkdirSync(outDir, { recursive: true });
     check(
       '見積もりが桁で外れていない',
       !!made &&
-        made.size > gifShared.estimateBytes({ seconds: 1, width: 240, fps: 8 }) / 10 &&
-        made.size < gifShared.estimateBytes({ seconds: 1, width: 240, fps: 8 }) * 10,
-      [made && made.size, gifShared.estimateBytes({ seconds: 1, width: 240, fps: 8 })]
+        made.size > gifClipShared.estimateBytes({ seconds: 1, width: 240, fps: 8 }) / 10 &&
+        made.size < gifClipShared.estimateBytes({ seconds: 1, width: 240, fps: 8 }) * 10,
+      [made && made.size, gifClipShared.estimateBytes({ seconds: 1, width: 240, fps: 8 })]
     );
-    /* ===== GIF ここまで ===== */
+    /* ===== GIF切り出し ここまで ===== */
   } finally {
     site.server.close();
     try {

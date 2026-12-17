@@ -7,6 +7,11 @@ anything not yet tagged lives under Unreleased.
 
 ### Added
 
+- GIF tab: turn a finished download into a GIF, WebP or silent MP4 — pick a range, crop,
+  change speed, play in reverse, add text, and cap the file size. The editor is a separate
+  component (about 21 MB, Windows x64 only) fetched on first use, verified by SHA-256 and
+  updated on its own through the existing update check, so it does not wait for a Douga
+  release. A version that fails to start falls back to the previous one
 - Bookmarks bar under the address field, toggled from settings or with Ctrl+Shift+B;
   bookmarks reorder by drag in both the bar and the list
 - Optional session restore: reopen the previous tabs on the next launch, back at the
@@ -16,7 +21,8 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
-- GIF export: cut a range out of a finished download and write it as a GIF. Two passes
+- Quick GIF clipping from the queue, alongside the GIF tab: cut a range out of a
+  finished download and write it as a GIF without the gifmaker download. Two passes
   (palettegen then paletteuse) so colours come from the actual frames rather than a
   fixed 256-colour table; width, frame rate, palette mode, dithering and loop count are
   settable, with a rough size estimate shown before the run. Output lands beside the

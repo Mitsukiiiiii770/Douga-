@@ -5,9 +5,9 @@ const loginBlocks = require('../shared/login-blocks');
 const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
 const widgetsShared = require('../shared/widgets');
-/* ===== GIF ここから ===== */
-const gifShared = require('../shared/gif');
-/* ===== GIF ここまで ===== */
+/* ===== GIF切り出し ここから ===== */
+const gifClipShared = require('../shared/gif-clip');
+/* ===== GIF切り出し ここまで ===== */
 const foldering = require('../shared/foldering');
 
 /**
@@ -42,22 +42,29 @@ contextBridge.exposeInMainWorld('douga', {
     install: (which) => ipcRenderer.invoke('binaries:install', which),
     onProgress: listen('binaries:progress')
   },
-  /* ===== GIF ここから ===== */
-  /** 動画の一部を GIF にする */
-  gif: {
-    choices: () => ipcRenderer.invoke('gif:choices'),
-    make: (info) => ipcRenderer.invoke('gif:make', info),
-    cancel: () => ipcRenderer.invoke('gif:cancel'),
-    recent: () => ipcRenderer.invoke('gif:recent'),
-    forget: (filePath) => ipcRenderer.invoke('gif:forget', filePath),
-    onProgress: listen('gif:progress'),
+  /* ===== GIF切り出し ここから ===== */
+  /**
+   * 動画の一部をその場で GIF にする。
+   *
+   * 本格的な編集は GIF タブ（別で作っている gifmaker）が持つ。
+   * こちらは取得元が使えないときの控えと、編集画面を開かずに
+   * 1 か所だけ切り出したいときの近道。窓口の名前を分けておかないと、
+   * どちらに繋がっているか分からなくなる。
+   */
+  gifClip: {
+    choices: () => ipcRenderer.invoke('gifclip:choices'),
+    make: (info) => ipcRenderer.invoke('gifclip:make', info),
+    cancel: () => ipcRenderer.invoke('gifclip:cancel'),
+    recent: () => ipcRenderer.invoke('gifclip:recent'),
+    forget: (filePath) => ipcRenderer.invoke('gifclip:forget', filePath),
+    onProgress: listen('gifclip:progress'),
     // 見積もりと注意は共通のものを使う。画面側で書き写さない
-    normalize: (options, info) => gifShared.normalizeOptions(options, info),
-    estimate: (options) => gifShared.estimateBytes(options),
-    formatBytes: (value) => gifShared.formatBytes(value),
-    warnFor: (options) => gifShared.warnFor(options)
+    normalize: (options, info) => gifClipShared.normalizeOptions(options, info),
+    estimate: (options) => gifClipShared.estimateBytes(options),
+    formatBytes: (value) => gifClipShared.formatBytes(value),
+    warnFor: (options) => gifClipShared.warnFor(options)
   },
-  /* ===== GIF ここまで ===== */
+  /* ===== GIF切り出し ここまで ===== */
 
   /* ===== 札 ここから ===== */
   /** ダウンロードタブに置く札 */
@@ -180,6 +187,16 @@ contextBridge.exposeInMainWorld('douga', {
     resumeInterrupted: () => ipcRenderer.invoke('job:resumeInterrupted'),
     onUpdate: listen('job:update'),
     onRemoved: listen('job:removed')
+  },
+  gif: {
+    status: () => ipcRenderer.invoke('gif:status'),
+    check: (options) => ipcRenderer.invoke('gif:check', options),
+    install: () => ipcRenderer.invoke('gif:install'),
+    start: () => ipcRenderer.invoke('gif:start'),
+    stop: () => ipcRenderer.invoke('gif:stop'),
+    open: (filePath) => ipcRenderer.invoke('gif:open', filePath),
+    onProgress: listen('gif:progress'),
+    onStopped: listen('gif:stopped')
   },
   shell: {
     showItem: (filePath) => ipcRenderer.invoke('shell:showItem', filePath),

@@ -35,12 +35,12 @@ const DEFAULTS = {
   showBookmarkBar: true,
   // 履歴を 1 件消したとき、同じ URL をまとめて消すか
   historyRemoveAll: false,
-  /* ===== GIF ここから ===== */
+  /* ===== GIF切り出し ここから ===== */
   // GIF づくりを出すか。うまくいかなければこれだけで引っ込められる
-  gifMaker: true,
+  gifClip: true,
   // 最近作った GIF [{ filePath, source, size, at, options }]
-  recentGifs: [],
-  /* ===== GIF ここまで ===== */
+  recentGifClips: [],
+  /* ===== GIF切り出し ここまで ===== */
   // ダウンロードタブの札そのものを出すか。
   // うまくいかなかったときに、これだけで丸ごと引っ込められる
   homeCards: true,
@@ -78,6 +78,8 @@ const DEFAULTS = {
   autoUpdateCheck: true,
   // 更新が見つかったら、確認を待たずに適用する（反映は再起動時）
   autoUpdateApply: true,
+  // GIF 機能の取得元。空なら公式の場所。「所有者/リポジトリ」か、手元のフォルダを書くと変えられる
+  gifmakerSource: '',
   // 非公開リポジトリから更新を取るときだけ必要。空なら送らない
   githubToken: '',
   // GitHub を経由せず、手元のフォルダに置いたパッチから更新する場合の置き場
@@ -117,6 +119,9 @@ function load() {
   } catch {
     stored = {};
   }
+  // 一時期、実在しない場所を初期値にしていた。初期値もファイルに書かれるので、
+  // 初期値を直すだけでは、その間に開いた人の設定に残り続ける
+  if (stored.gifmakerSource === 'Mitsukiiiiii770/gifmaker') delete stored.gifmakerSource;
   cache = { ...DEFAULTS, ...stored };
   if (!cache.downloadDir) cache.downloadDir = app.getPath('downloads');
   if (!cache.token) {

@@ -44,6 +44,8 @@ that play video inline in a timeline.
 - **Optional post-processing** — compression-artifact removal and upscaling via FFmpeg,
   plus Real-ESRGAN if you install it. A **10-second preview** lets you judge the result
   before committing to a multi-hour encode
+- **GIF maker** — turn a finished download into a GIF, WebP or silent MP4: range, crop,
+  speed, reverse, text and a file-size cap (Windows x64; fetched on first use)
 - **Faster downloads** with aria2c when it is present
 - **Resumable queue** that survives a restart, with filtering, bulk URL input,
   duplicate warnings and optional per-site or per-date folders
@@ -171,6 +173,7 @@ rather than to this repository:
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | Site parsing and downloading |
 | [FFmpeg](https://ffmpeg.org/) | GPL / LGPL | Muxing, conversion, post-processing |
 | [aria2](https://aria2.github.io/) | GPL-2.0 | Optional parallel downloading |
+| [gifmaker](https://github.com/Mitsukiiiiii770/Douga-/tree/gifmaker) | Bundles Python, FastAPI, Pillow and others under their own licences | GIF tab |
 | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | BSD-3-Clause | Optional upscaling |
 
 ## Contributing

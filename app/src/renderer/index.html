@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; font-src 'self'; frame-src https: about:;"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; font-src 'self'; frame-src https: about: http://127.0.0.1:*;"
     />
     <title>Douga</title>
     <link rel="stylesheet" href="style.css" />
@@ -21,6 +21,7 @@
         <button class="tab" data-tab="queue">
           キュー<span class="badge" id="queue-badge" hidden>0</span>
         </button>
+        <button class="tab" data-tab="gif">GIF</button>
         <button class="tab" data-tab="settings">設定</button>
       </nav>
       <div class="bridge-state" id="bridge-state" title="拡張機能との接続状態">
@@ -238,57 +239,57 @@
         </div>
       </section>
 
-      <!-- GIF ここから -->
-      <div class="gif-dialog" id="gif-dialog" hidden>
-        <div class="gif-box">
-          <div class="gif-head">
+      <!-- GIF切り出し ここから -->
+      <div class="gifclip-dialog" id="gifclip-dialog" hidden>
+        <div class="gifclip-box">
+          <div class="gifclip-head">
             <strong>GIF を作る</strong>
-            <button id="gif-close" class="ghost small">閉じる</button>
+            <button id="gifclip-close" class="ghost small">閉じる</button>
           </div>
-          <p class="muted" id="gif-source"></p>
-          <div class="gif-fields">
+          <p class="muted" id="gifclip-source"></p>
+          <div class="gifclip-fields">
             <label class="field">
               <span>開始位置（秒）</span>
-              <input type="number" id="gif-start" min="0" step="0.5" />
+              <input type="number" id="gifclip-start" min="0" step="0.5" />
             </label>
             <label class="field">
               <span>長さ（秒）</span>
-              <input type="number" id="gif-seconds" min="0.5" step="0.5" />
+              <input type="number" id="gifclip-seconds" min="0.5" step="0.5" />
             </label>
             <label class="field">
               <span>横幅</span>
-              <select id="gif-width"></select>
+              <select id="gifclip-width"></select>
             </label>
             <label class="field">
               <span>1 秒あたりの枚数</span>
-              <select id="gif-fps"></select>
+              <select id="gifclip-fps"></select>
             </label>
             <label class="field">
               <span>色の作り方</span>
-              <select id="gif-palette"></select>
+              <select id="gifclip-palette"></select>
             </label>
             <label class="field">
               <span>繰り返し（0 で無限）</span>
-              <input type="number" id="gif-loop" min="0" max="100" step="1" />
+              <input type="number" id="gifclip-loop" min="0" max="100" step="1" />
             </label>
           </div>
           <label class="check">
-            <input type="checkbox" id="gif-dither" />
+            <input type="checkbox" id="gifclip-dither" />
             <span>粒を混ぜて色数の少なさをごまかす（ふつうは入れたまま）</span>
           </label>
-          <p class="muted" id="gif-estimate"></p>
-          <p class="notice" id="gif-warn" hidden></p>
-          <div class="progress" id="gif-progress" hidden>
-            <div class="progress-fill" id="gif-progress-fill"></div>
+          <p class="muted" id="gifclip-estimate"></p>
+          <p class="notice" id="gifclip-warn" hidden></p>
+          <div class="progress" id="gifclip-progress" hidden>
+            <div class="progress-fill" id="gifclip-progress-fill"></div>
           </div>
-          <p class="notice" id="gif-result" hidden></p>
+          <p class="notice" id="gifclip-result" hidden></p>
           <div class="row">
-            <button id="gif-run" class="primary">作る</button>
-            <button id="gif-stop" class="ghost" hidden>中止</button>
+            <button id="gifclip-run" class="primary">作る</button>
+            <button id="gifclip-stop" class="ghost" hidden>中止</button>
           </div>
         </div>
       </div>
-      <!-- GIF ここまで -->
+      <!-- GIF切り出し ここまで -->
 
       <!-- キュータブ -->
       <section class="panel" data-panel="queue">
@@ -302,6 +303,16 @@
         </div>
         <ul class="job-list" id="job-list"></ul>
         <p class="empty" id="queue-empty">キューは空です。</p>
+      </section>
+
+      <!-- GIF タブ。編集画面は gifmaker のものを枠の中に出す -->
+      <section class="panel" data-panel="gif">
+        <p class="notice" id="gif-notice" hidden></p>
+        <div class="gif-setup" id="gif-setup">
+          <p id="gif-setup-text">GIF 機能を確認しています…</p>
+          <button id="gif-action" class="primary" hidden></button>
+        </div>
+        <iframe id="gif-frame" title="GIF 作成" hidden></iframe>
       </section>
 
       <!-- 設定タブ -->
@@ -428,6 +439,19 @@
             <span>見つかった更新を自動で適用する（反映は再起動時）</span>
           </label>
           <p class="notice" id="update-status" hidden></p>
+          <div class="row">
+            <span class="muted" id="gif-version"></span>
+            <button id="gif-update" class="ghost" hidden>GIF 機能を更新する</button>
+            <button id="gif-switch" class="ghost" hidden>新しい版に切り替える</button>
+          </div>
+          <p class="notice" id="gif-update-status" hidden></p>
+          <details>
+            <summary>GIF 機能の取得元（ふだんは変える必要がありません）</summary>
+            <label class="field">
+              <span>空なら公式の場所。変えるときは「所有者/リポジトリ」か、配布物を置いたフォルダ</span>
+              <input type="text" id="gif-source" spellcheck="false" placeholder="公式の場所" />
+            </label>
+          </details>
           <details id="update-token-box">
             <summary>GitHub アクセストークン（リポジトリが非公開のときだけ必要）</summary>
             <label class="field">
@@ -531,12 +555,12 @@
 
         <div class="setting-group">
           <h3>ダウンロード動作</h3>
-          <!-- GIF ここから -->
+          <!-- GIF切り出し ここから -->
           <label class="check">
-            <input type="checkbox" id="gif-maker-on" />
+            <input type="checkbox" id="gifclip-on" />
             <span>完了したものから GIF を作れるようにする</span>
           </label>
-          <!-- GIF ここまで -->
+          <!-- GIF切り出し ここまで -->
           <!-- 札 ここから -->
           <label class="check">
             <input type="checkbox" id="home-cards-on" />
@@ -722,5 +746,6 @@
     </main>
 
     <script src="app.js"></script>
+    <script src="gif.js"></script>
   </body>
 </html>

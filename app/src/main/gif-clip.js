@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const postprocess = require('./postprocess');
 const settings = require('./settings');
-const gifShared = require('../shared/gif');
+const gifClipShared = require('../shared/gif-clip');
 
 /** 札や一覧に出す、最近作った分の上限 */
 const MAX_RECENT = 12;
@@ -47,7 +47,7 @@ async function make(input, rawOptions, { duration, onProgress, signal } = {}) {
   if (!input || !fs.existsSync(input)) {
     throw new Error('元の動画が見つかりません。');
   }
-  const options = gifShared.normalizeOptions(rawOptions, { duration });
+  const options = gifClipShared.normalizeOptions(rawOptions, { duration });
   const output = outputPathFor(input, options);
   const palette = path.join(
     fs.mkdtempSync(path.join(os.tmpdir(), 'douga-gif-')),
@@ -63,12 +63,12 @@ async function make(input, rawOptions, { duration, onProgress, signal } = {}) {
   };
 
   try {
-    await postprocess.runFfmpeg(gifShared.paletteArgs(input, palette, options), {
+    await postprocess.runFfmpeg(gifClipShared.paletteArgs(input, palette, options), {
       duration: options.seconds,
       onProgress: report('palette'),
       signal
     });
-    await postprocess.runFfmpeg(gifShared.renderArgs(input, palette, output, options), {
+    await postprocess.runFfmpeg(gifClipShared.renderArgs(input, palette, output, options), {
       duration: options.seconds,
       onProgress: report('render'),
       signal
@@ -86,13 +86,13 @@ async function make(input, rawOptions, { duration, onProgress, signal } = {}) {
 /* ---------------- 最近作った分 ---------------- */
 
 function recent() {
-  const list = settings.get().recentGifs;
+  const list = settings.get().recentGifClips;
   return (Array.isArray(list) ? list : []).filter((item) => item && item.filePath);
 }
 
 function remember(entry) {
   const list = [entry, ...recent().filter((item) => item.filePath !== entry.filePath)];
-  settings.set({ recentGifs: list.slice(0, MAX_RECENT) });
+  settings.set({ recentGifClips: list.slice(0, MAX_RECENT) });
   return entry;
 }
 
@@ -101,7 +101,7 @@ function forget(filePath) {
   const list = recent();
   const next = list.filter((item) => item.filePath !== filePath);
   if (next.length === list.length) return false;
-  settings.set({ recentGifs: next });
+  settings.set({ recentGifClips: next });
   return true;
 }
 
@@ -115,7 +115,7 @@ function pruneMissing() {
       return false;
     }
   });
-  if (alive.length !== list.length) settings.set({ recentGifs: alive });
+  if (alive.length !== list.length) settings.set({ recentGifClips: alive });
   return alive;
 }
 

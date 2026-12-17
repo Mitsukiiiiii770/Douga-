@@ -37,14 +37,15 @@ const suites = [
   'danmaku.test.js',
   'widgets.test.js',
   'home.test.js',
-  'gif.test.js',
+  'gif-clip.test.js',
   'preload.test.js',
   'clipboard.test.js',
   'extension.test.js',
   'extension-state.test.js',
   'bridge.test.js',
   'queue.test.js',
-  'persistence.test.js'
+  'persistence.test.js',
+  'gifmaker.test.js'
 ];
 
 let failed = 0;

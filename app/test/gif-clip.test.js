@@ -9,7 +9,7 @@
  */
 
 const { group, check, done } = require('./helper');
-const g = require('../src/shared/gif');
+const g = require('../src/shared/gif-clip');
 
 const line = (args) => args.join(' ');
 
@@ -119,19 +119,25 @@ const line = (args) => args.join(' ');
     ['src/renderer/app.js', 5],
     ['src/renderer/style.css', 1],
     ['src/renderer/index.html', 2],
-    ['src/shared/widgets.js', 1]
+    ['src/shared/widgets.js', 1],
+    ['src/renderer/gif.js', 2]
   ];
   for (const [file, count] of marked) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
-    const open = (text.match(/GIF ここから/g) || []).length;
-    const close = (text.match(/GIF ここまで/g) || []).length;
+    const open = (text.match(/GIF切り出し ここから/g) || []).length;
+    const close = (text.match(/GIF切り出し ここまで/g) || []).length;
     check(`${file} に印がある`, open === count, open);
     check(`${file} の印が対になっている`, open === close, [open, close]);
   }
   check(
+    'GIF タブとは窓口の名前が別',
+    !fs.readFileSync(path.join(root, 'src/shared/gif-clip.js'), 'utf8').includes("'gif:"),
+    '同じ名前だと、どちらに繋がっているか分からなくなる'
+  );
+  check(
     '外し方の手順が置いてある',
-    fs.existsSync(path.join(root, '..', 'docs', 'remove-gif.ja.md'))
+    fs.existsSync(path.join(root, '..', 'docs', 'remove-gif-clip.ja.md'))
   );
 })();
 
-done('gif');
+done('gif-clip');

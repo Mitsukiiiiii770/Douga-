@@ -152,6 +152,21 @@ function makeQueue(file) {
     if (q.saveTimer) clearTimeout(q.saveTimer);
   }
 
+  group('古い初期値が残っていても直る');
+  const { spawnSync } = require('child_process');
+  const script = `
+    const { fakeElectron } = require('./helper');
+    const fs = require('fs'), path = require('path');
+    const file = path.join(fakeElectron.app.getPath('userData'), 'settings.json');
+    fs.writeFileSync(file, JSON.stringify({ gifmakerSource: process.argv[1], maxConcurrent: 4 }));
+    const s = require('../src/main/settings').get();
+    console.log(JSON.stringify([s.gifmakerSource, s.maxConcurrent]));`;
+  const read = (value) =>
+    JSON.parse(spawnSync(process.execPath, ['-e', script, value], { cwd: __dirname, encoding: 'utf8' }).stdout);
+  check('実在しない取得元は空に戻る', read('Mitsukiiiiii770/gifmaker')[0] === '');
+  check('ほかの設定は消えない', read('Mitsukiiiiii770/gifmaker')[1] === 4);
+  check('自分で書いた取得元はそのまま', read('someone/else')[0] === 'someone/else');
+
   done('persistence');
 })().catch((err) => {
   console.error('例外:', err);
