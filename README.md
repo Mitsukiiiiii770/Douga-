@@ -71,3 +71,7 @@ uv run python -m backend.cli 入力.mp4 --start 1 --end 5 -o output\結果.gif
 構成、設計の決まりごと、開発用のコマンドは [CLAUDE.md](CLAUDE.md) にあります。
 
 gifskiはAGPL-3.0です。このアプリを人に配る場合は、gifskiを外すか、ライセンスの条件を確認してください。
+
+## Dougaの中で使う
+
+Dougaの「GIF」タブでも同じ機能を使えます。新しい版の出し方と、Douga側の導入については [integration/README.md](integration/README.md) を見てください。

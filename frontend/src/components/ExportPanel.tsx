@@ -1,5 +1,6 @@
-import { resultUrl } from "../api";
+import { reveal, resultUrl } from "../api";
 import type { Job, Settings } from "../api";
+import { embedded } from "../embed";
 import { formatSize } from "../format";
 import ErrorMessage from "./ErrorMessage";
 
@@ -69,7 +70,9 @@ export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, 
           </p>
           {job.note && <p className="notice">{job.note}</p>}
           <p className="muted path">{job.path}</p>
-          <a className="button" href={`${resultUrl(job.id)}?download=true`}>ダウンロード</a>
+          {embedded
+            ? <button type="button" onClick={() => void reveal(job.id).catch(() => {})}>フォルダで見る</button>
+            : <a className="button" href={`${resultUrl(job.id)}?download=true`}>ダウンロード</a>}
         </div>
       )}
     </div>

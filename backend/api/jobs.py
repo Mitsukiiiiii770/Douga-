@@ -43,8 +43,9 @@ class _Cancelled(Exception):
 class Source:
     id: str
     name: str
-    path: Path
+    path: Path  # 作業フォルダの中とは限らない（ほかのアプリから渡された動画）
     info: VideoInfo
+    folder: Path  # この素材専用の作業フォルダ。閉じるときに丸ごと消す
     preview: Path | None = None
 
 
@@ -68,12 +69,14 @@ class Job:
     update_may_help: bool = False  # yt-dlpの更新で直る可能性がある失敗
     output: Path | None = None
     source: Source | None = None  # URLから取り込んだ動画
+    saves: bool = False  # 利用者のファイルを作る変換か（プレビューや取り込みではないか）
     cancel: threading.Event = field(default_factory=threading.Event)
 
 
 class Workspace:
-    def __init__(self, output_dir: Path) -> None:
+    def __init__(self, output_dir: Path, on_saved: Callable[[Path], None] = lambda _: None) -> None:
         self.output_dir = output_dir
+        self._on_saved = on_saved
         self.source: Source | None = None
         self.images: dict[str, StoredImage] = {}
         self.jobs: dict[str, Job] = {}
@@ -94,10 +97,14 @@ class Workspace:
 
     def new_source_path(self, name: str) -> Path:
         """アップロードされた素材の置き場所。元の名前は使わず、拡張子だけ引き継ぐ。"""
-        folder = self._root / uuid.uuid4().hex
-        folder.mkdir()
+        folder = self._new_folder()
         suffix = Path(name).suffix.lower()
         return folder / f"source{suffix if re.fullmatch(r'[.][a-z0-9]{1,5}', suffix) else ''}"
+
+    def _new_folder(self) -> Path:
+        folder = self._root / uuid.uuid4().hex
+        folder.mkdir()
+        return folder
 
     def open_source(self, name: str, path: Path, opener: Job | None = None) -> Source:
         """置かれた動画を読み込み、前の素材と入れ替える。opener は取り込み中のジョブ自身。"""
@@ -106,7 +113,20 @@ class Workspace:
         except InvalidInputError as e:
             raise InvalidInputError(str(e).replace(path.name, name)) from e
         self._close_materials(opener)
-        self.source = source = Source(path.parent.name, name, path, info)
+        self.source = source = Source(path.parent.name, name, path, info, path.parent)
+        return source
+
+    def open_file(self, path: Path) -> Source:
+        """このPCにある動画を、写しを作らずに開く。元のファイルには書き込まず、消しもしない。"""
+        if any(job.saves and job.status in ("queued", "running") for job in self.jobs.values()):
+            raise InvalidInputError("変換中なので開けません。終わるか中止してから、もう一度開いてください。")
+        path = Path(path)
+        if not path.is_absolute() or not path.is_file():
+            raise InvalidInputError(f"動画が見つかりません。移動したか、削除されています。\n詳細: {path}")
+        info = probe_video(path)
+        folder = self._new_folder()
+        self._close_materials()
+        self.source = source = Source(folder.name, path.name, path, info, folder)
         return source
 
     def add_image(self, name: str, path: Path) -> StoredImage:
@@ -123,7 +143,7 @@ class Workspace:
         return image
 
     def remove_image(self, image_id: str) -> None:
-        self.discard(self.get_image(image_id).path)
+        self.discard(self.get_image(image_id).path.parent)
         del self.images[image_id]
 
     def get_image(self, image_id: str) -> StoredImage:
@@ -135,18 +155,18 @@ class Workspace:
     def _close_materials(self, keep: Job | None = None) -> None:
         if self.source or self.images:
             self._cancel_all(keep)
-        paths = [image.path for image in self.images.values()]
+        folders = [image.path.parent for image in self.images.values()]
         if self.source:
-            paths.append(self.source.path)
+            folders.append(self.source.folder)
         self.source, self.images = None, {}
-        for path in paths:
-            self.discard(path)
+        for folder in folders:
+            self.discard(folder)
 
-    def discard(self, source_path: Path) -> None:
-        """素材のフォルダを消す。変換や再生で使用中なら、空くまで裏で待つ。"""
-        threading.Thread(
-            target=_remove_folder, args=(source_path.parent, 60), daemon=True
-        ).start()
+    def discard(self, folder: Path) -> None:
+        """素材の作業フォルダを消す。変換や再生で使用中なら、空くまで裏で待つ。"""
+        if folder.parent != self._root:  # 利用者のフォルダを消す事故を、ここで必ず止める
+            raise ValueError(f"作業フォルダではありません: {folder}")
+        threading.Thread(target=_remove_folder, args=(folder, 60), daemon=True).start()
 
     def get_source(self, source_id: str) -> Source:
         source = self.source
@@ -166,7 +186,7 @@ class Workspace:
                 return self.add_image(path.name, path)
         finally:
             if folder.name not in self.images:
-                self.discard(folder / "source")
+                self.discard(folder)
         return inspect_video(url)
 
     def start_fetch(self, url: str, title: str, start: float, end: float) -> Job:
@@ -177,7 +197,7 @@ class Workspace:
                 on_progress(1.0)  # 中止の最後の機会
                 job.source = self.open_source(f"{title}{path.suffix}", path, opener=job)
             except BaseException:
-                self.discard(folder / "source")
+                self.discard(folder)
                 raise
 
         return self._start(work)
@@ -191,7 +211,7 @@ class Workspace:
                 source.path, output, settings, on_progress, lambda note: setattr(job, "note", note)
             )
 
-        return self._start(work)
+        return self._start(work, saves=True)
 
     def start_convert_images(self, images: Sequence[tuple[str, float]], settings: ImageSettings) -> Job:
         items = self._image_items(images)
@@ -203,7 +223,7 @@ class Workspace:
                 lambda note: setattr(job, "note", note),
             )
 
-        return self._start(work)
+        return self._start(work, saves=True)
 
     def _image_items(self, images: Sequence[tuple[str, float]]) -> list[ImageItem]:
         return [ImageItem(self.get_image(image_id).path, seconds) for image_id, seconds in images]
@@ -212,7 +232,7 @@ class Workspace:
         def work(job: Job, on_progress: Progress) -> None:
             if source.preview is None:
                 source.preview = make_preview(
-                    source.path, source.info, source.path.parent / "preview.mp4", on_progress
+                    source.path, source.info, source.folder / "preview.mp4", on_progress
                 )
             job.output = source.preview
 
@@ -224,8 +244,8 @@ class Workspace:
         except KeyError:
             raise NotFoundError("この変換はもうありません。もう一度変換してください。") from None
 
-    def _start(self, work: Callable[[Job, Progress], None]) -> Job:
-        job = Job()
+    def _start(self, work: Callable[[Job, Progress], None], *, saves: bool = False) -> Job:
+        job = Job(saves=saves)
         self.jobs[job.id] = job
 
         def on_progress(value: float) -> None:
@@ -239,6 +259,8 @@ class Workspace:
                 job.status = "running"
                 work(job, on_progress)
                 job.status = "done"
+                if saves:
+                    self._on_saved(job.output)
             except Exception as e:
                 # 中止した後は素材が消えて別の失敗になることもあるので、すべて中止とみなす
                 if not job.cancel.is_set():

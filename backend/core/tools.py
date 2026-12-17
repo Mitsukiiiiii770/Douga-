@@ -19,6 +19,7 @@ Progress = Callable[[float], None]  # 0.0〜1.0
 DISK_FULL = "ディスクの空き容量が足りません。不要なファイルを消してから、もう一度試してください。"
 
 TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
+_given_dirs: list[Path] = []  # 組み込み先のアプリが持っているツールの置き場所
 
 INSTALL_HINTS = {
     "ffmpeg": "winget install Gyan.FFmpeg",
@@ -56,17 +57,22 @@ class ToolStatus:
 
 
 def find_tool(name: str) -> Path:
-    """tools/ を優先し、無ければPATHから探す。"""
-    local = TOOLS_DIR / (f"{name}.exe" if os.name == "nt" else name)
-    if local.is_file():
-        return local
+    """組み込み先のアプリが渡した場所、tools/、PATHの順に探す。"""
+    for folder in (*_given_dirs, TOOLS_DIR):
+        local = folder / (f"{name}.exe" if os.name == "nt" else name)
+        if local.is_file():
+            return local
     found = shutil.which(name) or shutil.which(name, path=_current_path())
     if found:
         return Path(found)
     raise ToolNotFoundError(
         f"{name} が見つかりません。PowerShellで「{INSTALL_HINTS[name]}」を実行して入れるか、"
-        f"実行ファイルを {TOOLS_DIR} に置いてください。"
+        f"実行ファイルを {(*_given_dirs, TOOLS_DIR)[0]} に置いてください。"
     )
+
+
+def use_tool_dirs(folders: Sequence[Path]) -> None:
+    _given_dirs[:] = folders
 
 
 def find_node() -> Path | None:

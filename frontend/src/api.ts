@@ -1,3 +1,5 @@
+import { embedded } from "./embed";
+
 export interface Source {
   id: string;
   name: string;
@@ -120,7 +122,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     response = await fetch(url, init);
   } catch (e) {
     if (init?.signal?.aborted) throw e;
-    throw new ApiError("gifmakerが止まっています。start.bat をもう一度開いてから、この画面を読み直してください。");
+    throw new ApiError(embedded
+      ? "GIFの機能が止まっています。アプリを開き直してから、もう一度試してください。"
+      : "gifmakerが止まっています。start.bat をもう一度開いてから、この画面を読み直してください。");
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
@@ -146,6 +150,7 @@ export const checkTools = () => request<Tool[]>("/api/tools");
 export const openSource = (file: File) =>
   request<Source>(`/api/sources?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
 
+export const getSource = (id: string) => request<Source>(`/api/sources/${id}`);
 export const videoUrl = (id: string) => `/api/sources/${id}/video`;
 export const previewUrl = (id: string) => `/api/sources/${id}/preview`;
 export const startPreview = (id: string) => post<Job>(previewUrl(id));
@@ -181,6 +186,7 @@ export const getEstimate = (material: Material, settings: Settings, signal: Abor
 
 export const cancelJob = (id: string) => request<Job>(`/api/jobs/${id}`, { method: "DELETE" });
 export const resultUrl = (id: string) => `/api/jobs/${id}/file`;
+export const reveal = (id: string) => post(`/api/jobs/${id}/reveal`);
 
 export const textUrl = (text: TextSettings, width: number, height: number) =>
   `/api/text?${new URLSearchParams({ ...text, size: String(text.size), width: String(width), height: String(height) })}`;

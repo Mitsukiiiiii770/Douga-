@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -60,13 +61,22 @@ def _ignore_disconnects(loop: asyncio.AbstractEventLoop, context: dict) -> None:
         loop.default_exception_handler(context)
 
 
-def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend" / "dist") -> FastAPI:
+def create_app(
+    output_dir: Path = ROOT / "output",
+    dist: Path = ROOT / "frontend" / "dist",
+    *,
+    on_saved: Callable[[Path], None] = lambda _: None,
+    on_reveal: Callable[[Path], None] = lambda _: None,
+) -> FastAPI:
+    """on_saved と on_reveal は、ほかのアプリに組み込まれたとき（embed.py）だけ使う。"""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         asyncio.get_running_loop().set_exception_handler(_ignore_disconnects)
         for name, message in missing_tools().items():
             logger.log(logging.ERROR if ROLES[name].required else logging.WARNING, message)
-        app.state.workspace = Workspace(output_dir)
+        app.state.workspace = Workspace(output_dir, on_saved)
+        app.state.on_reveal = on_reveal
         yield
         app.state.workspace.close()
 

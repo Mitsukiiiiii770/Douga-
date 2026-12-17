@@ -12,6 +12,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ToolsPanel from "./components/ToolsPanel";
 import UrlPanel from "./components/UrlPanel";
 import VideoEditor from "./components/VideoEditor";
+import { embedded, takeSourceId } from "./embed";
 import { outputSize } from "./format";
 
 // 素材ごとの編集。別の素材を開いたら元に戻す
@@ -73,6 +74,18 @@ export default function App() {
     setChoosing(false);
     setError(null);
   }, [startSession]);
+
+  // 組み込み先のアプリが「この動画をGIFに」と渡してきたとき
+  useEffect(() => {
+    if (!embedded) return;
+    const open = () => {
+      const id = takeSourceId();
+      if (id) api.getSource(id).then(showVideo, (e) => setError(messageOf(e)));
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, [showVideo]);
 
   /** 画像を加える。画像を編集中なら末尾に足し、そうでなければ新しく始める。 */
   const appendImage = useCallback((added: Omit<ImageItem, "seconds">) => {
@@ -174,7 +187,7 @@ export default function App() {
   return (
     <>
       <header>
-        <h1>gifmaker</h1>
+        {!embedded && <h1>gifmaker</h1>}
         <p className="source-name">
           {material?.kind === "video" ? material.source.name : material && `画像 ${material.images.length}枚`}
         </p>
@@ -199,15 +212,17 @@ export default function App() {
         {!editing && !tooling && (
           <>
             <DropZone busy={busy} onFiles={openFiles} />
-            <UrlPanel
-              fetchSeconds={status?.limits.fetch_seconds ?? 120}
-              missing={status?.missing_tools["yt-dlp"]}
-              onVideo={showVideo}
-              onImage={(image) => {
-                if (kind !== "images") startSession();
-                appendImage(image);
-              }}
-            />
+            {!embedded && (
+              <UrlPanel
+                fetchSeconds={status?.limits.fetch_seconds ?? 120}
+                missing={status?.missing_tools["yt-dlp"]}
+                onVideo={showVideo}
+                onImage={(image) => {
+                  if (kind !== "images") startSession();
+                  appendImage(image);
+                }}
+              />
+            )}
           </>
         )}
         {editing && original && output && (

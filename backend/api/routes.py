@@ -19,6 +19,7 @@ from backend.core.models import (
 )
 from backend.core.text import render_text
 from backend.core.tools import DISK_FULL, check_tools, missing_tools
+from backend.version import VERSION
 
 from .jobs import Job, NotFoundError, Source, StoredImage, Workspace, explain
 
@@ -141,6 +142,7 @@ def job_json(job: Job) -> dict[str, Any]:
 def status() -> dict[str, Any]:
     return {
         "app": "gifmaker",  # 起動スクリプトが、動作中かどうかを見分ける
+        "version": VERSION,
         "missing_tools": missing_tools(),
         "limits": {"seconds": MAX_SECONDS, "min_width": MIN_WIDTH, "max_width": MAX_WIDTH,
                    "min_fps": MIN_FPS, "max_fps": MAX_FPS,
@@ -186,11 +188,16 @@ async def _receive[T](
                 await run_in_threadpool(file.write, chunk)
         return await run_in_threadpool(accept, name, path)
     except BaseException as e:
-        workspace.discard(path)
+        workspace.discard(path.parent)
         if isinstance(e, OSError):
             message = explain(e)
             raise HTTPException(507 if message == DISK_FULL else 500, message) from e
         raise
+
+
+@router.get("/sources/{source_id}")
+def source_info(source_id: str, workspace: WorkspaceDep) -> dict[str, Any]:
+    return source_json(workspace.get_source(source_id))
 
 
 @router.get("/sources/{source_id}/video")
@@ -284,3 +291,13 @@ def job_file(job_id: str, workspace: WorkspaceDep, download: bool = False) -> Fi
         filename=job.output.name,
         content_disposition_type="attachment" if download else "inline",
     )
+
+
+@router.post("/jobs/{job_id}/reveal")
+def reveal(job_id: str, request: Request, workspace: WorkspaceDep) -> dict[str, Any]:
+    """組み込み先のアプリに、できたファイルをフォルダで見せてもらう。"""
+    job = workspace.get_job(job_id)
+    if job.status != "done" or job.output is None or not job.output.is_file():
+        raise NotFoundError("できたファイルが見つかりません。もう一度変換してください。")
+    request.app.state.on_reveal(job.output)
+    return {}

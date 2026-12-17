@@ -8,3 +8,4 @@ tools/*
 output/*
 !output/.gitkeep
 *.log
+release/

@@ -58,6 +58,11 @@
 - ffmpeg・ffprobeが無いときは画面全体で入れ方を案内し、gifski・yt-dlpが無いときは使える機能だけで動かす
 - ツールが出した文は「改行＋`詳細: `」の後ろに付ける。画面はそこから先を折りたたむ
 - エラー文は日本語で「何が起きたか」と「次にどうするか」を書く
+- Dougaの中でも動く（`backend/embed.py`）。Dougaとの約束は `integration/README.md` にあり、入れたままの古いDougaが新しい版を
+  取り込むので、足すのは自由、消す・変えるときは `PROTOCOL` を上げる。画面・API・変換の中身は約束に含まれない
+- 素材の片付けで消してよいのは、作業フォルダの中だけ。渡された元の動画とそのフォルダには触れない
+- 配布物にffmpegとgifskiは入れない。Pythonと部品は、手元のテスト済みのものをそのまま詰める
+- 利用者に見える変化を加えたら、版を上げて `CHANGELOG.md` に書く（手順は `integration/README.md`）
 
 ## フォルダ構成
 
@@ -88,6 +93,8 @@ gifmaker/
 │  │  └─ jobs.py          # ジョブの進捗・一時フォルダの管理
 │  ├─ cli.py
 │  ├─ launch.py           # start.batの中身
+│  ├─ embed.py            # Dougaの中で動くときの入口
+│  ├─ version.py          # 版と、組み込みの約束の版
 │  └─ setup/              # start.batが出す日本語の文
 ├─ frontend/
 │  └─ src/
@@ -96,6 +103,9 @@ gifmaker/
 │     └─ components/      # DropZone, RangePicker, SettingsPanel, ExportPanel, NumberField,
                           # VideoEditor, ImageEditor, UrlPanel, EditPanel, CropLayer, TextLayer,
                           # ToolsPanel, ErrorMessage, ErrorBoundary
+├─ integration/           # 組み込みの約束、Douga側の見本コードと導入の依頼文
+├─ scripts/               # release.py（配布物）、douga_prompt.py（依頼文）
+├─ release/               # できた配布物（git管理外）
 ├─ samples/               # テスト用の短い動画・画像（ffmpegで生成）
 ├─ tests/
 ├─ tools/                 # 実行ファイル置き場（git管理外）
@@ -115,6 +125,8 @@ gifmaker/
 | サーバー起動 | `uv run uvicorn backend.api.main:app --host 127.0.0.1 --port 8000` |
 | 画面の開発 | `npm --prefix frontend run dev` |
 | 画面のビルド | `npm --prefix frontend run build` |
+| 配布物を作る | `uv run python scripts/release.py` |
+| Douga用の依頼文を作り直す | `uv run python scripts/douga_prompt.py` |
 
 ## 環境メモ
 
@@ -161,6 +173,11 @@ gifmaker/
 
 ### フェーズ5 仕上げ
 - [x] 起動スクリプト、外部ツールの有無チェック画面、エラー表示、README
+
+### フェーズ6 Dougaへの組み込み
+- [x] 組み込み用の入口、配布物と更新情報、Douga側の見本コードと依頼文（Dougaの写しで通しの確認ずみ）
+- [ ] GitHubでの公開と最初のRelease
+- [ ] Douga側での導入（別プロジェクト）
 
 ### 保留（フェーズ5の後に判断）
 - 履歴・プリセット

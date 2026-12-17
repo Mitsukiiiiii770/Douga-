@@ -1,0 +1,41 @@
+# 「v1.0.1」のような印（タグ）が付いたら、配布物を作ってReleaseに載せる。
+# Dougaはここに載った latest.json を見て、新しい版を見つける。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 配布物を作る
+        shell: bash
+        run: |
+          uv sync --frozen
+          version=$(uv run python -c "from backend.version import VERSION; print(VERSION)" | tr -d '\r')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::印 $GITHUB_REF_NAME と backend/version.py の $version が違います"
+            exit 1
+          fi
+          uv run python scripts/release.py
+
+      # 先に下書きとして全部を載せてから公開されるので、途中の状態がDougaに見えることはない
+      - name: Releaseに載せる
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes --latest

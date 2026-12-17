@@ -304,7 +304,7 @@ def test_unexpected_error_is_explained(tmp_path, temp, monkeypatch):
     monkeypatch.setattr(jobs, "estimate_size", fail)
     app = create_app(tmp_path / "output", tmp_path / "no-dist")
     with TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False) as client:
-        client.app.state.workspace.source = jobs.Source("a", "a.mp4", tmp_path / "a" / "a.mp4", None)
+        client.app.state.workspace.source = jobs.Source("a", "a.mp4", tmp_path / "a" / "a.mp4", None, tmp_path / "a")
         response = client.post("/api/estimate", json={"source_id": "a", **SETTINGS})
         assert response.status_code == 500
         assert "もう一度試し" in response.json()["message"]
