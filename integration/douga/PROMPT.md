@@ -722,6 +722,8 @@ async function checkGif({ quiet = false } = {}) {
   }
   if (result.applied) {
     note('gif-update-status', `${result.version} に更新しました: ${result.notes.join(' / ')}`);
+    // 確認の前に GIF タブを開いていると、まだ前の版が動いている
+    $('gif-switch').hidden = !result.restartNeeded;
     await renderGifVersion();
     return;
   }
