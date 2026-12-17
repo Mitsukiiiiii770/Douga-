@@ -120,7 +120,7 @@ const line = (args) => args.join(' ');
     ['src/renderer/style.css', 1],
     ['src/renderer/index.html', 2],
     ['src/shared/widgets.js', 1],
-    ['src/renderer/gif.js', 2]
+    ['src/renderer/gif.js', 1]
   ];
   for (const [file, count] of marked) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');

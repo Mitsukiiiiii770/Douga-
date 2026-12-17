@@ -39,6 +39,9 @@ const diagnostics = require('./diagnostics');
 const update = require('./update');
 const packagedUpdater = require('./updater-packaged');
 const gifmaker = require('./gifmaker');
+/* ===== 編集 ここから ===== */
+const editor = require('./editor');
+/* ===== 編集 ここまで ===== */
 const pageMetaScript = require('../shared/page-meta-script');
 
 let mainWindow = null;
@@ -990,7 +993,7 @@ ipcMain.handle('job:clearFinished', () => {
 });
 ipcMain.handle('job:resumeInterrupted', () => queue.resumeInterrupted());
 
-/* ---------------- GIF 作成 ---------------- */
+/* ---------------- 取り込んだ道具（GIF 作成・編集） ---------------- */
 
 const gifCall = (work) => async (_event, value) => {
   try {
@@ -1000,30 +1003,49 @@ const gifCall = (work) => async (_event, value) => {
   }
 };
 
-ipcMain.handle('gif:status', () => gifmaker.status());
-ipcMain.handle('gif:start', gifCall(() => gifmaker.start()));
-ipcMain.handle('gif:open', gifCall((filePath) => gifmaker.open(filePath)));
-ipcMain.handle('gif:stop', gifCall(() => gifmaker.stop()));
-ipcMain.handle('gif:install', gifCall(() => gifmaker.install((p) => send('gif:progress', p))));
-ipcMain.handle('gif:check', gifCall(async ({ auto = false } = {}) => {
-  const cfg = settings.get();
-  // 入れていない人のために、起動のたびに通信しない
-  if (auto && (!cfg.autoUpdateCheck || !gifmaker.status().installed)) return { skipped: true };
-  const found = await gifmaker.check();
-  if (auto && cfg.autoUpdateApply && found.installed && found.available && !found.failedBefore) {
-    return { applied: true, ...(await gifmaker.install()) };
-  }
-  return found;
-}));
+/**
+ * 取り込んだ道具 1 つ分の窓口をまとめて開ける。
+ *
+ * 道具ごとに違うのは頭文字と、出来上がりを知らせる文言だけ。
+ * 写して増やすと、片方だけ直されてもう片方に穴が残る。
+ */
+function wireEmbedded(prefix, tool, { savedTitle }) {
+  ipcMain.handle(`${prefix}:status`, () => tool.status());
+  ipcMain.handle(`${prefix}:start`, gifCall(() => tool.start()));
+  ipcMain.handle(`${prefix}:open`, gifCall((filePath) => tool.open(filePath)));
+  ipcMain.handle(`${prefix}:stop`, gifCall(() => tool.stop()));
+  ipcMain.handle(
+    `${prefix}:install`,
+    gifCall(() => tool.install((p) => send(`${prefix}:progress`, p)))
+  );
+  ipcMain.handle(
+    `${prefix}:check`,
+    gifCall(async ({ auto = false } = {}) => {
+      const cfg = settings.get();
+      // 入れていない人のために、起動のたびに通信しない
+      if (auto && (!cfg.autoUpdateCheck || !tool.status().installed)) return { skipped: true };
+      const found = await tool.check();
+      if (auto && cfg.autoUpdateApply && found.installed && found.available && !found.failedBefore) {
+        return { applied: true, ...(await tool.install()) };
+      }
+      return found;
+    })
+  );
 
-gifmaker.events.on('reveal', ({ path: filePath }) => shell.showItemInFolder(filePath));
-gifmaker.events.on('stopped', () => send('gif:stopped'));
-gifmaker.events.on('saved', ({ name }) => {
-  // 別のことをしている間に終わったときだけ知らせる
-  if (!settings.get().notifyOnComplete || !Notification.isSupported()) return;
-  if (mainWindow && mainWindow.isFocused()) return;
-  new Notification({ title: 'GIF ができました', body: name }).show();
-});
+  tool.events.on('reveal', ({ path: filePath }) => shell.showItemInFolder(filePath));
+  tool.events.on('stopped', () => send(`${prefix}:stopped`));
+  tool.events.on('saved', ({ name }) => {
+    // 別のことをしている間に終わったときだけ知らせる
+    if (!settings.get().notifyOnComplete || !Notification.isSupported()) return;
+    if (mainWindow && mainWindow.isFocused()) return;
+    new Notification({ title: savedTitle, body: name }).show();
+  });
+}
+
+wireEmbedded('gif', gifmaker, { savedTitle: 'GIF ができました' });
+/* ===== 編集 ここから ===== */
+wireEmbedded('editor', editor, { savedTitle: '書き出しが終わりました' });
+/* ===== 編集 ここまで ===== */
 
 ipcMain.handle('shell:showItem', (_event, filePath) => {
   if (!filePath) return false;

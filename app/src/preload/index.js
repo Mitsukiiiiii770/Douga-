@@ -20,6 +20,18 @@ const listen = (channel) => (callback) => {
   return () => ipcRenderer.removeListener(channel, handler);
 };
 
+/** 取り込んだ道具 1 つ分の窓口 */
+const embedded = (prefix) => ({
+  status: () => ipcRenderer.invoke(`${prefix}:status`),
+  check: (options) => ipcRenderer.invoke(`${prefix}:check`, options),
+  install: () => ipcRenderer.invoke(`${prefix}:install`),
+  start: () => ipcRenderer.invoke(`${prefix}:start`),
+  stop: () => ipcRenderer.invoke(`${prefix}:stop`),
+  open: (filePath) => ipcRenderer.invoke(`${prefix}:open`, filePath),
+  onProgress: listen(`${prefix}:progress`),
+  onStopped: listen(`${prefix}:stopped`)
+});
+
 contextBridge.exposeInMainWorld('douga', {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
@@ -188,16 +200,14 @@ contextBridge.exposeInMainWorld('douga', {
     onUpdate: listen('job:update'),
     onRemoved: listen('job:removed')
   },
-  gif: {
-    status: () => ipcRenderer.invoke('gif:status'),
-    check: (options) => ipcRenderer.invoke('gif:check', options),
-    install: () => ipcRenderer.invoke('gif:install'),
-    start: () => ipcRenderer.invoke('gif:start'),
-    stop: () => ipcRenderer.invoke('gif:stop'),
-    open: (filePath) => ipcRenderer.invoke('gif:open', filePath),
-    onProgress: listen('gif:progress'),
-    onStopped: listen('gif:stopped')
-  },
+  /**
+   * 取り込んだ道具の窓口。頭文字が違うだけで中身は同じ形。
+   * 画面側も 1 つの作りで両方を扱うので、ここも揃えておく。
+   */
+  gif: embedded('gif'),
+  /* ===== 編集 ここから ===== */
+  editor: embedded('editor'),
+  /* ===== 編集 ここまで ===== */
   shell: {
     showItem: (filePath) => ipcRenderer.invoke('shell:showItem', filePath),
     openPath: (target) => ipcRenderer.invoke('shell:openPath', target),

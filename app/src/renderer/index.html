@@ -22,6 +22,9 @@
           キュー<span class="badge" id="queue-badge" hidden>0</span>
         </button>
         <button class="tab" data-tab="gif">GIF</button>
+        <!-- 編集 ここから -->
+        <button class="tab" data-tab="editor">編集</button>
+        <!-- 編集 ここまで -->
         <button class="tab" data-tab="settings">設定</button>
       </nav>
       <div class="bridge-state" id="bridge-state" title="拡張機能との接続状態">
@@ -315,6 +318,18 @@
         <iframe id="gif-frame" title="GIF 作成" hidden></iframe>
       </section>
 
+      <!-- 編集 ここから -->
+      <!-- 編集タブ。編集画面は別プロジェクト（editor）のものを枠の中に出す -->
+      <section class="panel" data-panel="editor">
+        <p class="notice" id="editor-notice" hidden></p>
+        <div class="gif-setup" id="editor-setup">
+          <p id="editor-setup-text">編集機能を確認しています…</p>
+          <button id="editor-action" class="primary" hidden></button>
+        </div>
+        <iframe id="editor-frame" title="動画編集" hidden></iframe>
+      </section>
+      <!-- 編集 ここまで -->
+
       <!-- 設定タブ -->
       <section class="panel" data-panel="settings">
         <h2>設定</h2>
@@ -445,6 +460,14 @@
             <button id="gif-switch" class="ghost" hidden>新しい版に切り替える</button>
           </div>
           <p class="notice" id="gif-update-status" hidden></p>
+          <!-- 編集 ここから -->
+          <div class="row">
+            <span class="muted" id="editor-version"></span>
+            <button id="editor-update" class="ghost" hidden>編集機能を更新する</button>
+            <button id="editor-switch" class="ghost" hidden>新しい版に切り替える</button>
+          </div>
+          <p class="notice" id="editor-update-status" hidden></p>
+          <!-- 編集 ここまで -->
           <details>
             <summary>GIF 機能の取得元（ふだんは変える必要がありません）</summary>
             <label class="field">
@@ -452,6 +475,15 @@
               <input type="text" id="gif-source" spellcheck="false" placeholder="公式の場所" />
             </label>
           </details>
+          <!-- 編集 ここから -->
+          <details>
+            <summary>編集機能の取得元（ふだんは変える必要がありません）</summary>
+            <label class="field">
+              <span>空なら公式の場所。変えるときは「所有者/リポジトリ」か、配布物を置いたフォルダ</span>
+              <input type="text" id="editor-source" spellcheck="false" placeholder="公式の場所" />
+            </label>
+          </details>
+          <!-- 編集 ここまで -->
           <details id="update-token-box">
             <summary>GitHub アクセストークン（リポジトリが非公開のときだけ必要）</summary>
             <label class="field">
@@ -746,6 +778,10 @@
     </main>
 
     <script src="app.js"></script>
+    <script src="embedded-tab.js"></script>
     <script src="gif.js"></script>
+    <!-- 編集 ここから -->
+    <script src="editor.js"></script>
+    <!-- 編集 ここまで -->
   </body>
 </html>

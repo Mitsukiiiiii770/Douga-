@@ -1102,6 +1102,24 @@ input[type="number"] {
 /* ===== 札 ここまで ===== */
 
 /* GIF タブ（gifmaker を枠の中に出す） */
+/* ===== 編集 ここから ===== */
+.panel[data-panel='editor'] {
+  padding: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel[data-panel='editor'].is-active {
+  display: flex;
+}
+
+#editor-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+/* ===== 編集 ここまで ===== */
+
 .panel[data-panel='gif'] {
   padding: 0;
   flex-direction: column;

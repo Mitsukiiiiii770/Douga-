@@ -113,6 +113,49 @@ const api = exposedApi(preload);
     absent.length ? `無い id: ${absent.join(', ')}` : ''
   );
 
+  group('取り込んだ道具の窓口');
+  /*
+   * 道具の窓口は `${prefix}:status` のように組み立てている。文字列として
+   * 書いていないので、上の照合では拾えない。拾えないものは「無い」のと
+   * 同じ扱いになり、片側だけ消しても気付けなくなる。ここで直に数える。
+   */
+  const TOOL_CALLS = ['status', 'check', 'install', 'start', 'stop', 'open'];
+  const TOOL_EVENTS = ['progress', 'stopped'];
+  const tools = [...preload.matchAll(/^\s*(\w+): embedded\('(\w+)'\)/gm)].map((m) => m[2]);
+  // 数は決め打ちにしない。道具は足すことも、外すこともある
+  check('道具を拾えている', tools.length >= 1, tools);
+  check(
+    '窓口の組み立てが 1 か所にまとまっている',
+    (preload.match(/const embedded = \(prefix\)/g) || []).length === 1,
+    '写して増やすと、片方だけ直されて穴が残る'
+  );
+  check(
+    '主処理が同じ形で受けている',
+    (main.match(/function wireEmbedded\(/g) || []).length === 1
+  );
+  for (const tool of tools) {
+    check(
+      `${tool} の窓口が主処理で開いている`,
+      TOOL_CALLS.every((name) => main.includes(`\`\${prefix}:${name}\``)) &&
+        main.includes(`wireEmbedded('${tool}'`),
+      tool
+    );
+    check(
+      `${tool} の通知を画面が受け取れる`,
+      TOOL_EVENTS.every((name) => preload.includes(`listen(\`\${prefix}:${name}\`)`)),
+      tool
+    );
+    check(`${tool} タブが画面にある`, html.includes(`data-tab="${tool}"`), tool);
+    for (const name of ['frame', 'setup', 'setup-text', 'action', 'notice', 'version',
+                        'update', 'update-status', 'switch', 'source']) {
+      if (!ids.has(`${tool}-${name}`)) {
+        check(`${tool}-${name} が画面にある`, false, `共通の作りが探す id`);
+      }
+    }
+    check(`${tool} の画面の id が揃っている`, true, '');
+  }
+
+
   group('hidden で本当に消えるか');
   /*
    * ブラウザ既定の [hidden] { display: none } は、CSS 側が display を

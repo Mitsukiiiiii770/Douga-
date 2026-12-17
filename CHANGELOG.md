@@ -21,6 +21,10 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- Editor tab, wired but not yet filled: the gifmaker loader (download, SHA-256 check,
+  version pinning, rollback, iframe host) was generalised so a second external tool can
+  be hosted the same way. Opening the tab shows the "not installed yet" notice until the
+  editor project publishes a build
 - Quick GIF clipping from the queue, alongside the GIF tab: cut a range out of a
   finished download and write it as a GIF without the gifmaker download. Two passes
   (palettegen then paletteuse) so colours come from the actual frames rather than a

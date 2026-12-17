@@ -30,7 +30,7 @@
 | `app/src/renderer/app.js` | 印の区画 4 か所を消す |
 | `app/src/renderer/index.html` | 印の区画 2 か所を消す |
 | `app/src/renderer/style.css` | 印の区画を消す |
-| `app/src/renderer/gif.js` | 印の区画 2 か所を消す |
+| `app/src/renderer/gif.js` | 印の区画を消す（decorate の行ごと） |
 | `app/src/shared/widgets.js` | 印の区画（札の種類「最近作った GIF」）を消す |
 | `app/src/main/postprocess.js` | （任意）`runFfmpeg` の export を戻す |
 
