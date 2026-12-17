@@ -110,6 +110,10 @@ class UrlRequest(BaseModel):
     url: str
 
 
+class RenameRequest(BaseModel):
+    name: str
+
+
 class FetchRequest(BaseModel):
     url: str
     title: str
@@ -296,8 +300,10 @@ def job_file(job_id: str, workspace: WorkspaceDep, download: bool = False) -> Fi
 @router.post("/jobs/{job_id}/reveal")
 def reveal(job_id: str, request: Request, workspace: WorkspaceDep) -> dict[str, Any]:
     """組み込み先のアプリに、できたファイルをフォルダで見せてもらう。"""
-    job = workspace.get_job(job_id)
-    if job.status != "done" or job.output is None or not job.output.is_file():
-        raise NotFoundError("できたファイルが見つかりません。もう一度変換してください。")
-    request.app.state.on_reveal(job.output)
+    request.app.state.on_reveal(workspace.get_saved(job_id).output)
     return {}
+
+
+@router.post("/jobs/{job_id}/rename")
+def rename(job_id: str, body: RenameRequest, workspace: WorkspaceDep) -> dict[str, Any]:
+    return job_json(workspace.rename_output(job_id, body.name))

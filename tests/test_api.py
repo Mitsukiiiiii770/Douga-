@@ -308,3 +308,59 @@ def test_unexpected_error_is_explained(tmp_path, temp, monkeypatch):
         response = client.post("/api/estimate", json={"source_id": "a", **SETTINGS})
         assert response.status_code == 500
         assert "もう一度試し" in response.json()["message"]
+
+
+@pytest.fixture
+def finished(client, clip):
+    source = upload(client, clip, "旅行.mp4").json()
+    return wait(client, client.post("/api/jobs", json={"source_id": source["id"], **SETTINGS}).json())
+
+
+def test_rename_result(client, finished, tmp_path):
+    def rename(name):
+        return client.post(f"/api/jobs/{finished['id']}/rename", json={"name": name})
+
+    folder = tmp_path / "output"
+    renamed = rename("  海の 写真 v1.5 ").json()
+    assert (renamed["name"], renamed["size"]) == ("海の 写真 v1.5.gif", finished["size"])
+    assert [f.name for f in folder.iterdir()] == ["海の 写真 v1.5.gif"]
+    # 変えた後も、表示とダウンロードが続けてできる
+    assert len(client.get(f"/api/jobs/{finished['id']}/file").content) == finished["size"]
+    assert client.get(f"/api/jobs/{finished['id']}").json()["path"] == str(folder / "海の 写真 v1.5.gif")
+
+    assert rename("Sea.GIF").json()["name"] == "Sea.gif"  # 拡張子まで書いても二重にならない
+    assert rename("sea").json()["name"] == "sea.gif"
+    assert [f.name for f in folder.iterdir()] == ["sea.gif"]
+    assert rename("sea").status_code == 200
+
+
+@pytest.mark.parametrize("name", ["", " . ", ".gif", "a/b", "..\\外", "C:名前", "だめ?", "改\n行", "CON", "nul.txt", "あ" * 101])
+def test_bad_names(client, finished, tmp_path, name):
+    response = client.post(f"/api/jobs/{finished['id']}/rename", json={"name": name})
+    assert response.status_code == 400 and response.json()["message"]
+    assert [f.name for f in (tmp_path / "output").iterdir()] == ["旅行.gif"]
+    assert len(list(tmp_path.glob("*.gif"))) == 0
+
+
+def test_rename_never_overwrites(client, finished, tmp_path):
+    other = tmp_path / "output" / "大事.gif"
+    other.write_bytes(b"keep")
+    response = client.post(f"/api/jobs/{finished['id']}/rename", json={"name": "大事"})
+    assert response.status_code == 400 and "すでにあります" in response.json()["message"]
+    assert other.read_bytes() == b"keep" and Path(finished["path"]).is_file()
+
+
+def test_rename_while_in_use_or_gone(client, finished, monkeypatch):
+    monkeypatch.setattr(jobs, "RENAME_WAIT_SECONDS", 0.2)
+    url = f"/api/jobs/{finished['id']}/rename"
+    with Path(finished["path"]).open("rb"):
+        assert "使用中" in client.post(url, json={"name": "別名"}).json()["message"]
+    assert client.post(url, json={"name": "別名"}).json()["name"] == "別名.gif"
+    Path(finished["path"]).with_name("別名.gif").unlink()
+    assert client.post(url, json={"name": "もう一度"}).status_code == 404
+
+
+def test_preview_cannot_be_renamed(client, clip):
+    source = upload(client, clip).json()
+    job = wait(client, client.post(f"/api/sources/{source['id']}/preview").json())
+    assert client.post(f"/api/jobs/{job['id']}/rename", json={"name": "x"}).status_code == 404

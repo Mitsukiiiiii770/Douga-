@@ -270,6 +270,7 @@ export default function App() {
                 job={job}
                 blocked={blocked}
                 onConvert={() => void convert()}
+                onRenamed={(renamed) => setJob((j) => (j?.id === renamed.id ? renamed : j))}
                 onCancel={() => job && void api.cancelJob(job.id).catch((e) => setError(messageOf(e)))}
               />
             </aside>

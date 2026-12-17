@@ -187,6 +187,7 @@ export const getEstimate = (material: Material, settings: Settings, signal: Abor
 export const cancelJob = (id: string) => request<Job>(`/api/jobs/${id}`, { method: "DELETE" });
 export const resultUrl = (id: string) => `/api/jobs/${id}/file`;
 export const reveal = (id: string) => post(`/api/jobs/${id}/reveal`);
+export const renameResult = (id: string, name: string) => post<Job>(`/api/jobs/${id}/rename`, { name });
 
 export const textUrl = (text: TextSettings, width: number, height: number) =>
   `/api/text?${new URLSearchParams({ ...text, size: String(text.size), width: String(width), height: String(height) })}`;

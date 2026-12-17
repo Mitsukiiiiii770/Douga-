@@ -29,6 +29,10 @@ from backend.core.probe import VideoInfo, probe_video
 from backend.core.tools import DISK_FULL, Progress
 
 SESSION_PREFIX = "gifmaker-session-"
+FORBIDDEN_IN_NAME = r'[<>:"/\\|?*\x00-\x1f]'  # Windowsのファイル名に使えない文字
+RESERVED_NAMES = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])([ .].*)?", re.IGNORECASE)
+MAX_NAME_LENGTH = 100
+RENAME_WAIT_SECONDS = 3
 
 
 class NotFoundError(GifmakerError):
@@ -244,6 +248,38 @@ class Workspace:
         except KeyError:
             raise NotFoundError("この変換はもうありません。もう一度変換してください。") from None
 
+    def get_saved(self, job_id: str) -> Job:
+        """利用者のファイルを作り終えたジョブ。"""
+        job = self.get_job(job_id)
+        if not job.saves or job.status != "done" or job.output is None or not job.output.is_file():
+            raise NotFoundError("できたファイルが見つかりません。移動したか、削除されています。もう一度変換してください。")
+        return job
+
+    def rename_output(self, job_id: str, name: str) -> Job:
+        """できたファイルの名前を変える。拡張子は変えず、ほかのファイルは上書きしない。"""
+        job = self.get_saved(job_id)
+        path = job.output
+        target = path.with_name(_check_name(name, path.suffix) + path.suffix)
+        if target.name == path.name:
+            return job
+        # 大文字と小文字だけの違いは同じファイルを指すので、「すでにある」とは数えない
+        if target.exists() and not target.samefile(path):
+            raise InvalidInputError(f"「{target.name}」はすでにあります。別の名前にしてください。")
+        deadline = time.monotonic() + RENAME_WAIT_SECONDS
+        while True:
+            try:
+                job.output = path.rename(target)
+                return job
+            except FileExistsError:
+                raise InvalidInputError(f"「{target.name}」はすでにあります。別の名前にしてください。") from None
+            except PermissionError as e:  # 画面に出すために読んでいる間は変えられないので、少し待つ
+                if time.monotonic() > deadline:
+                    raise InvalidInputError(
+                        "ファイルが使用中のため、名前を変えられませんでした。"
+                        f"ほかのアプリで開いていたら閉じて、もう一度試してください。\n詳細: {e}"
+                    ) from e
+                time.sleep(0.1)
+
     def _start(self, work: Callable[[Job, Progress], None], *, saves: bool = False) -> Job:
         job = Job(saves=saves)
         self.jobs[job.id] = job
@@ -278,7 +314,7 @@ class Workspace:
 
     def _output_path(self, source_name: str, suffix: str) -> Path:
         """既にあるファイルを上書きしない保存先。"""
-        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", Path(source_name).stem).strip(" .")[:100]
+        stem = re.sub(FORBIDDEN_IN_NAME, "_", Path(source_name).stem).strip(" .")[:MAX_NAME_LENGTH]
         stem = stem or "gifmaker"
         path, number = self.output_dir / f"{stem}.{suffix}", 2
         while path.exists():
@@ -304,6 +340,23 @@ class Workspace:
             if ticket != self._latest_estimate:
                 return None
             return calculate()
+
+
+def _check_name(name: str, suffix: str) -> str:
+    """利用者が付けた名前から、拡張子を除いた部分を返す。使えない名前は、直さずに理由を伝える。"""
+    name = name.strip()
+    if name.lower().endswith(suffix):
+        name = name[: -len(suffix)]
+    name = name.strip().rstrip(" .")  # 末尾の点と空白は、Windowsが黙って落とす
+    if not name:
+        raise InvalidInputError("名前を入力してください。")
+    if re.search(FORBIDDEN_IN_NAME, name):
+        raise InvalidInputError('名前に \\ / : * ? " < > | は使えません。別の文字にしてください。')
+    if RESERVED_NAMES.fullmatch(name):
+        raise InvalidInputError(f"「{name}」はWindowsが使う名前なので付けられません。別の名前にしてください。")
+    if len(name) > MAX_NAME_LENGTH:
+        raise InvalidInputError(f"名前が長すぎます。{MAX_NAME_LENGTH}文字以内にしてください。")
+    return name
 
 
 def explain(error: Exception) -> str:

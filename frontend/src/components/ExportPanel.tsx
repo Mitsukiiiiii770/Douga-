@@ -1,4 +1,6 @@
-import { reveal, resultUrl } from "../api";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { messageOf, renameResult, reveal, resultUrl } from "../api";
 import type { Job, Settings } from "../api";
 import { embedded } from "../embed";
 import { formatSize } from "../format";
@@ -13,13 +15,14 @@ interface Props {
   job: Job | null;
   blocked?: string; // 変換できない理由
   onConvert: () => void;
+  onRenamed: (job: Job) => void;
   onCancel: () => void;
 }
 
 const CHAT_MB = 8; // チャットやSNSに貼れる目安
 const FORMAT_NAMES = { gif: "GIF", webp: "WebP", mp4: "MP4" };
 
-export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, onConvert, onCancel }: Props) {
+export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, onConvert, onRenamed, onCancel }: Props) {
   const running = job?.status === "queued" || job?.status === "running";
   const size = estimate.state === "ready" ? estimate.size : null;
   const limit = settings.target_mb ?? CHAT_MB;
@@ -68,6 +71,7 @@ export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, 
           <p role="status">
             <strong>{job.name}</strong>（{formatSize(job.size!)}）を保存しました。
           </p>
+          <RenameForm key={job.id} job={job} onRenamed={onRenamed} />
           {job.note && <p className="notice">{job.note}</p>}
           <p className="muted path">{job.path}</p>
           {embedded
@@ -76,5 +80,53 @@ export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, 
         </div>
       )}
     </div>
+  );
+}
+
+/** できたファイルの名前を変える。拡張子は変えられないので、欄の外に出す。 */
+function RenameForm({ job, onRenamed }: { job: Job; onRenamed: (job: Job) => void }) {
+  const dot = job.name!.lastIndexOf(".");
+  const [name, setName] = useState<string | null>(null); // nullなら閉じている
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const close = () => {
+    setName(null);
+    setError(null);
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (name === null || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onRenamed(await renameResult(job.id, name));
+      close();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (name === null) {
+    return <button type="button" onClick={() => setName(job.name!.slice(0, dot))}>名前を変更</button>;
+  }
+  return (
+    <form className="rename" onSubmit={save} onKeyDown={(e) => {
+      if (e.key === "Escape" && !e.nativeEvent.isComposing && !busy) close(); // 日本語の変換を取り消すEscでは閉じない
+    }}>
+      <div className="rename-name">
+        <input type="text" aria-label="新しい名前" value={name} maxLength={110} autoFocus autoComplete="off" spellCheck={false}
+          disabled={busy} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+        <span className="muted">{job.name!.slice(dot)}</span>
+      </div>
+      <div className="rename-buttons">
+        <button type="submit" className="primary" disabled={busy || !name.trim()}>{busy ? "変更中…" : "この名前にする"}</button>
+        <button type="button" disabled={busy} onClick={close}>やめる</button>
+      </div>
+      {error && <ErrorMessage message={error} />}
+    </form>
   );
 }
