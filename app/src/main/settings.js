@@ -72,6 +72,8 @@ const DEFAULTS = {
   autoUpdateCheck: true,
   // 更新が見つかったら、確認を待たずに適用する（反映は再起動時）
   autoUpdateApply: true,
+  // GIF 機能の取得元。「所有者/リポジトリ」か、手元のフォルダ
+  gifmakerSource: 'Mitsukiiiiii770/gifmaker',
   // 非公開リポジトリから更新を取るときだけ必要。空なら送らない
   githubToken: '',
   // GitHub を経由せず、手元のフォルダに置いたパッチから更新する場合の置き場

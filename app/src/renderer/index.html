@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; font-src 'self'; frame-src https: about:;"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; font-src 'self'; frame-src https: about: http://127.0.0.1:*;"
     />
     <title>Douga</title>
     <link rel="stylesheet" href="style.css" />
@@ -21,6 +21,7 @@
         <button class="tab" data-tab="queue">
           キュー<span class="badge" id="queue-badge" hidden>0</span>
         </button>
+        <button class="tab" data-tab="gif">GIF</button>
         <button class="tab" data-tab="settings">設定</button>
       </nav>
       <div class="bridge-state" id="bridge-state" title="拡張機能との接続状態">
@@ -252,6 +253,16 @@
         <p class="empty" id="queue-empty">キューは空です。</p>
       </section>
 
+      <!-- GIF タブ。編集画面は gifmaker のものを枠の中に出す -->
+      <section class="panel" data-panel="gif">
+        <p class="notice" id="gif-notice" hidden></p>
+        <div class="gif-setup" id="gif-setup">
+          <p id="gif-setup-text">GIF 機能を確認しています…</p>
+          <button id="gif-action" class="primary" hidden></button>
+        </div>
+        <iframe id="gif-frame" title="GIF 作成" hidden></iframe>
+      </section>
+
       <!-- 設定タブ -->
       <section class="panel" data-panel="settings">
         <h2>設定</h2>
@@ -376,6 +387,19 @@
             <span>見つかった更新を自動で適用する（反映は再起動時）</span>
           </label>
           <p class="notice" id="update-status" hidden></p>
+          <div class="row">
+            <span class="muted" id="gif-version"></span>
+            <button id="gif-update" class="ghost" hidden>GIF 機能を更新する</button>
+            <button id="gif-switch" class="ghost" hidden>新しい版に切り替える</button>
+          </div>
+          <p class="notice" id="gif-update-status" hidden></p>
+          <details>
+            <summary>GIF 機能の取得元（ふだんは変える必要がありません）</summary>
+            <label class="field">
+              <span>「所有者/リポジトリ」か、配布物を置いたフォルダ</span>
+              <input type="text" id="gif-source" spellcheck="false" />
+            </label>
+          </details>
           <details id="update-token-box">
             <summary>GitHub アクセストークン（リポジトリが非公開のときだけ必要）</summary>
             <label class="field">
@@ -664,5 +688,6 @@
     </main>
 
     <script src="app.js"></script>
+    <script src="gif.js"></script>
   </body>
 </html>

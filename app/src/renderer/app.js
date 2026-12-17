@@ -641,6 +641,10 @@ function renderJob(job) {
     if (job.sourcePath) {
       addButton('元ファイル', () => api.shell.openPath(job.sourcePath));
     }
+    // 音声だけのものからは作れない
+    if (!/\.(m4a|mp3|aac|opus|ogg|flac|wav)$/i.test(job.filePath)) {
+      addButton('GIF にする', () => window.makeGif(job.filePath));
+    }
     // 高画質化は数時間かかることがある。効くかどうかを先に短く試せるように
     addButton('10秒お試し', (event) => runSample(job, event.currentTarget));
   }

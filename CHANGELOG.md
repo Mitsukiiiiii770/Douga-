@@ -7,6 +7,11 @@ anything not yet tagged lives under Unreleased.
 
 ### Added
 
+- GIF tab: turn a finished download into a GIF, WebP or silent MP4 — pick a range, crop,
+  change speed, play in reverse, add text, and cap the file size. The editor is a separate
+  component (about 21 MB, Windows x64 only) fetched on first use, verified by SHA-256 and
+  updated on its own through the existing update check, so it does not wait for a Douga
+  release. A version that fails to start falls back to the previous one
 - Bookmarks bar under the address field, toggled from settings or with Ctrl+Shift+B;
   bookmarks reorder by drag in both the bar and the list
 - Optional session restore: reopen the previous tabs on the next launch, back at the

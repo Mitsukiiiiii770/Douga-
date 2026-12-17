@@ -34,6 +34,7 @@ const releaseNotes = require('../shared/release-notes');
 const diagnostics = require('./diagnostics');
 const update = require('./update');
 const packagedUpdater = require('./updater-packaged');
+const gifmaker = require('./gifmaker');
 const pageMetaScript = require('../shared/page-meta-script');
 
 let mainWindow = null;
@@ -274,6 +275,7 @@ ipcMain.handle('settings:set', async (_event, patch) => {
     else bridge.stop();
     send('bridge:status', bridge.status());
   }
+  if (before.downloadDir !== after.downloadDir) gifmaker.setOutputDir(after.downloadDir);
   return after;
 });
 
@@ -284,6 +286,7 @@ ipcMain.handle('settings:chooseDir', async () => {
   });
   if (result.canceled || !result.filePaths.length) return null;
   settings.set({ downloadDir: result.filePaths[0] });
+  gifmaker.setOutputDir(result.filePaths[0]);
   return result.filePaths[0];
 });
 
@@ -942,6 +945,41 @@ ipcMain.handle('job:clearFinished', () => {
 });
 ipcMain.handle('job:resumeInterrupted', () => queue.resumeInterrupted());
 
+/* ---------------- GIF 作成 ---------------- */
+
+const gifCall = (work) => async (_event, value) => {
+  try {
+    return { ok: true, ...(await work(value)) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+};
+
+ipcMain.handle('gif:status', () => gifmaker.status());
+ipcMain.handle('gif:start', gifCall(() => gifmaker.start()));
+ipcMain.handle('gif:open', gifCall((filePath) => gifmaker.open(filePath)));
+ipcMain.handle('gif:stop', gifCall(() => gifmaker.stop()));
+ipcMain.handle('gif:install', gifCall(() => gifmaker.install((p) => send('gif:progress', p))));
+ipcMain.handle('gif:check', gifCall(async ({ auto = false } = {}) => {
+  const cfg = settings.get();
+  // 入れていない人のために、起動のたびに通信しない
+  if (auto && (!cfg.autoUpdateCheck || !gifmaker.status().installed)) return { skipped: true };
+  const found = await gifmaker.check();
+  if (auto && cfg.autoUpdateApply && found.installed && found.available && !found.failedBefore) {
+    return { applied: true, ...(await gifmaker.install()) };
+  }
+  return found;
+}));
+
+gifmaker.events.on('reveal', ({ path: filePath }) => shell.showItemInFolder(filePath));
+gifmaker.events.on('stopped', () => send('gif:stopped'));
+gifmaker.events.on('saved', ({ name }) => {
+  // 別のことをしている間に終わったときだけ知らせる
+  if (!settings.get().notifyOnComplete || !Notification.isSupported()) return;
+  if (mainWindow && mainWindow.isFocused()) return;
+  new Notification({ title: 'GIF ができました', body: name }).show();
+});
+
 ipcMain.handle('shell:showItem', (_event, filePath) => {
   if (!filePath) return false;
   shell.showItemInFolder(filePath);
@@ -998,6 +1036,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  // 待たない。標準入力が閉じれば、向こうが自分で片付けて終わる
+  gifmaker.stop();
   clipboardWatch.stop();
   bridge.stop();
   // 遅延書き込みが残っていると履歴が失われる

@@ -43,7 +43,8 @@ const suites = [
   'extension-state.test.js',
   'bridge.test.js',
   'queue.test.js',
-  'persistence.test.js'
+  'persistence.test.js',
+  'gifmaker.test.js'
 ];
 
 let failed = 0;

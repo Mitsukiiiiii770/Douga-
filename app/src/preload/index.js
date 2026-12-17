@@ -161,6 +161,16 @@ contextBridge.exposeInMainWorld('douga', {
     onUpdate: listen('job:update'),
     onRemoved: listen('job:removed')
   },
+  gif: {
+    status: () => ipcRenderer.invoke('gif:status'),
+    check: (options) => ipcRenderer.invoke('gif:check', options),
+    install: () => ipcRenderer.invoke('gif:install'),
+    start: () => ipcRenderer.invoke('gif:start'),
+    stop: () => ipcRenderer.invoke('gif:stop'),
+    open: (filePath) => ipcRenderer.invoke('gif:open', filePath),
+    onProgress: listen('gif:progress'),
+    onStopped: listen('gif:stopped')
+  },
   shell: {
     showItem: (filePath) => ipcRenderer.invoke('shell:showItem', filePath),
     openPath: (target) => ipcRenderer.invoke('shell:openPath', target),

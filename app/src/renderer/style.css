@@ -1100,3 +1100,27 @@ input[type="number"] {
   }
 }
 /* ===== 札 ここまで ===== */
+
+.panel[data-panel='gif'] {
+  padding: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel[data-panel='gif'].is-active {
+  display: flex;
+}
+
+#gif-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+
+.gif-setup {
+  margin: auto;
+  max-width: 460px;
+  padding: 20px;
+  text-align: center;
+  white-space: pre-line;
+}
