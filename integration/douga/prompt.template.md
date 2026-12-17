@@ -146,8 +146,8 @@ gifmaker.events.on('saved', ({ name }) => {
 ### `app/src/main/settings.js`（`DEFAULTS` に足す）
 
 ```js
-  // GIF 機能の取得元。「所有者/リポジトリ」か、手元のフォルダ
-  gifmakerSource: 'Mitsukiiiiii770/Douga-',
+  // GIF 機能の取得元。空なら公式の場所。「所有者/リポジトリ」か、手元のフォルダを書くと変えられる
+  gifmakerSource: '',
 ```
 
 ### `app/src/preload/index.js`（`douga` に足す）
