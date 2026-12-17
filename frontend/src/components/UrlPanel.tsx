@@ -4,6 +4,7 @@ import * as api from "../api";
 import { ApiError, messageOf } from "../api";
 import type { ImageItem, Job, Source } from "../api";
 import { formatTime, parseTime } from "../format";
+import ErrorMessage from "./ErrorMessage";
 
 interface Props {
   fetchSeconds: number;
@@ -135,7 +136,7 @@ export default function UrlPanel({ fetchSeconds, missing, onVideo, onImage }: Pr
       )}
       {failure && (
         <div className="url-failure">
-          <p className="error" role="alert">{failure.message}</p>
+          <ErrorMessage message={failure.message} />
           {failure.updateMayHelp && (
             <button type="button" onClick={() => void update(failure.retry)}>更新して再試行</button>
           )}
@@ -148,7 +149,7 @@ export default function UrlPanel({ fetchSeconds, missing, onVideo, onImage }: Pr
         違法に公開されたものと知りながら保存するのは、私的利用でも違法です。
       </p>
       {missing ? (
-        <p className="error">{missing}</p>
+        <ErrorMessage message={`動画サイトからの取り込みには準備が要ります。${missing}`} />
       ) : (
         <p className="muted">
           動画サイトで失敗が続くときは{" "}

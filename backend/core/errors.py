@@ -10,7 +10,11 @@ class ToolNotFoundError(GifmakerError):
 
 
 class ToolFailedError(GifmakerError):
-    """外部ツールが失敗した。"""
+    """外部ツールが失敗した。detail はツールが出した文。"""
+
+    def __init__(self, message: str, detail: str = "") -> None:
+        super().__init__(f"{message}\n詳細: {detail}" if detail else message)
+        self.detail = detail
 
 
 class FetchError(GifmakerError):

@@ -2,6 +2,7 @@
 
 import io
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -17,9 +18,9 @@ from backend.core.models import (
     Crop, ImageSettings, TextOverlay,
 )
 from backend.core.text import render_text
-from backend.core.tools import missing_tools
+from backend.core.tools import DISK_FULL, check_tools, missing_tools
 
-from .jobs import Job, NotFoundError, Source, StoredImage, Workspace
+from .jobs import Job, NotFoundError, Source, StoredImage, Workspace, explain
 
 router = APIRouter(prefix="/api")
 
@@ -139,6 +140,7 @@ def job_json(job: Job) -> dict[str, Any]:
 @router.get("/status")
 def status() -> dict[str, Any]:
     return {
+        "app": "gifmaker",  # 起動スクリプトが、動作中かどうかを見分ける
         "missing_tools": missing_tools(),
         "limits": {"seconds": MAX_SECONDS, "min_width": MIN_WIDTH, "max_width": MAX_WIDTH,
                    "min_fps": MIN_FPS, "max_fps": MAX_FPS,
@@ -147,6 +149,11 @@ def status() -> dict[str, Any]:
                    "min_speed": MIN_SPEED, "max_speed": MAX_SPEED, "text": MAX_TEXT_LENGTH,
                    "min_target_mb": MIN_TARGET_MB, "max_target_mb": MAX_TARGET_MB},
     }
+
+
+@router.get("/tools")
+def tools() -> list[dict[str, Any]]:
+    return [asdict(tool) for tool in check_tools()]
 
 
 @router.get("/text")
@@ -181,7 +188,8 @@ async def _receive[T](
     except BaseException as e:
         workspace.discard(path)
         if isinstance(e, OSError):
-            raise HTTPException(507, "ファイルを一時保存できません。ディスクの空き容量を確認してください。") from e
+            message = explain(e)
+            raise HTTPException(507 if message == DISK_FULL else 500, message) from e
         raise
 
 

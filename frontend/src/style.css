@@ -177,3 +177,24 @@ input[type="text"], input.time {
 .images .number input { width: 72px; }
 .image-tools { display: flex; gap: 6px; }
 .image-tools button { flex: 1; padding: 2px 0; }
+
+.error-box { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.error-box > div { min-width: 0; }
+.error-box > button { flex: none; padding: 0 8px; color: var(--text); }
+.error-box summary { cursor: pointer; font-size: 13px; }
+.error-box details p { font-size: 13px; color: var(--muted); }
+
+.tools {
+  display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 720px; margin: 0 auto; padding: 24px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+}
+.tools h2 { margin: 0; font-size: 18px; }
+.tools ul { margin: 0; padding: 0; list-style: none; }
+.tools li { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-top: 1px solid var(--line); }
+.state { font-size: 13px; }
+.state.good { color: light-dark(#1c6b35, #86d39b); }
+.state.warn { color: var(--muted); }
+.state.bad { color: var(--error); font-weight: 600; }
+.command { display: flex; align-items: center; gap: 10px; }
+.command code { flex: 1; min-width: 0; padding: 6px 10px; overflow-wrap: anywhere; user-select: all; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.tools-actions { display: flex; gap: 10px; }

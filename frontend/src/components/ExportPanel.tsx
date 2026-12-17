@@ -1,8 +1,9 @@
 import { resultUrl } from "../api";
 import type { Job, Settings } from "../api";
 import { formatSize } from "../format";
+import ErrorMessage from "./ErrorMessage";
 
-export type Estimate = { state: "loading" } | { state: "ready"; size: number } | { state: "failed" };
+export type Estimate = { state: "loading" } | { state: "ready"; size: number } | { state: "failed"; message: string };
 
 interface Props {
   estimate: Estimate;
@@ -39,6 +40,8 @@ export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, 
         </p>
       )}
 
+      {estimate.state === "failed" && !running && <ErrorMessage message={estimate.message} />}
+
       {running ? (
         <div className="progress">
           <progress value={job.progress} max={1} aria-label="変換の進み具合" />
@@ -52,7 +55,9 @@ export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, 
       )}
       {blocked && <p className="muted">{blocked}</p>}
 
-      {job?.status === "error" && <p className="error" role="alert">{job.message}</p>}
+      {job?.status === "error" && job.message && estimate.state !== "failed" && (
+        <ErrorMessage message={job.message} />
+      )}
       {job?.status === "cancelled" && <p className="muted" role="status">変換を中止しました。</p>}
       {job?.status === "done" && (
         <div className="result">

@@ -85,7 +85,7 @@ class OutputSettings:
         if self.format not in get_args(Format):
             raise InvalidInputError("形式は gif・webp・mp4 のどれかを指定してください。")
         if self.target_mb is not None and not MIN_TARGET_MB <= self.target_mb <= MAX_TARGET_MB:
-            raise InvalidInputError(f"目標容量は{MIN_TARGET_MB}〜{MAX_TARGET_MB}MBで指定してください。")
+            raise InvalidInputError(f"容量の上限は{MIN_TARGET_MB}〜{MAX_TARGET_MB}MBで指定してください。")
 
 
 @dataclass(frozen=True)

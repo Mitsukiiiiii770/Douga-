@@ -12,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend.core.errors import FetchError, GifmakerError
-from backend.core.tools import missing_tools
+from backend.core.tools import ROLES, missing_tools
 
-from .jobs import NotFoundError, Workspace
+from .jobs import NotFoundError, Workspace, explain
 from .routes import router
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,8 +64,8 @@ def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         asyncio.get_running_loop().set_exception_handler(_ignore_disconnects)
-        for message in missing_tools().values():
-            logger.error(message)
+        for name, message in missing_tools().items():
+            logger.log(logging.ERROR if ROLES[name].required else logging.WARNING, message)
         app.state.workspace = Workspace(output_dir)
         yield
         app.state.workspace.close()
@@ -80,6 +80,10 @@ def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend
             {"message": str(error), "update_may_help": isinstance(error, FetchError)},
             404 if isinstance(error, NotFoundError) else 400,
         )
+
+    @app.exception_handler(Exception)
+    async def on_unknown_error(_: Request, error: Exception) -> JSONResponse:
+        return JSONResponse({"message": explain(error)}, 500)
 
     @app.exception_handler(HTTPException)
     async def on_http_error(_: Request, error: HTTPException) -> JSONResponse:
@@ -96,7 +100,7 @@ def create_app(output_dir: Path = ROOT / "output", dist: Path = ROOT / "frontend
         def not_built() -> HTMLResponse:
             return HTMLResponse(
                 "<meta charset=utf-8><p>画面がまだビルドされていません。"
-                "<code>npm --prefix frontend run build</code> を実行して、サーバーを起動し直してください。"
+                "サーバーを止めて、<code>start.bat</code> を開いてください。"
             )
 
     return app

@@ -4,6 +4,7 @@
 終了時に消す。ジョブは1つずつ順に実行する。
 """
 
+import errno
 import re
 import shutil
 import tempfile
@@ -25,7 +26,7 @@ from backend.core.images import ImageItem, convert_images, estimate_images, prep
 from backend.core.models import ConvertSettings, ImageSettings
 from backend.core.preview import make_preview
 from backend.core.probe import VideoInfo, probe_video
-from backend.core.tools import Progress
+from backend.core.tools import DISK_FULL, Progress
 
 SESSION_PREFIX = "gifmaker-session-"
 
@@ -241,7 +242,7 @@ class Workspace:
             except Exception as e:
                 # 中止した後は素材が消えて別の失敗になることもあるので、すべて中止とみなす
                 if not job.cancel.is_set():
-                    job.message = _explain(e)
+                    job.message = explain(e)
                     job.update_may_help = isinstance(e, FetchError)
                 job.status = "cancelled" if job.cancel.is_set() else "error"
 
@@ -283,13 +284,22 @@ class Workspace:
             return calculate()
 
 
-def _explain(error: Exception) -> str:
+def explain(error: Exception) -> str:
+    """利用者に見せる文。「何が起きたか」と「次にどうするか」を書く。"""
     if isinstance(error, GifmakerError):
         return str(error)
-    if isinstance(error, OSError):
-        return f"ファイルの読み書きに失敗しました。空き容量を確認してください。\n詳細: {error}"
+    if isinstance(error, OSError) and (error.errno == errno.ENOSPC or getattr(error, "winerror", 0) == 112):
+        return DISK_FULL
     traceback.print_exception(error)
-    return "予期しないエラーで止まりました。サーバーの画面に詳細が出ています。"
+    if isinstance(error, OSError):
+        return (
+            "ファイルの読み書きに失敗しました。ほかのアプリでファイルを開いていないか確認して、"
+            f"もう一度試してください。\n詳細: {error}"
+        )
+    return (
+        "予期しないエラーで止まりました。もう一度試し、続くときはgifmakerを開き直してください。"
+        f"\n詳細: {type(error).__name__}: {error}"
+    )
 
 
 def _remove_folder(folder: Path, seconds: float) -> None:

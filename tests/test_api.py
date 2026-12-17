@@ -290,3 +290,21 @@ def test_bad_crop(client, clip):
     response = client.post("/api/jobs", json={"source_id": source["id"], **SETTINGS, "crop": crop})
     assert response.status_code == 400
     assert "切り抜く範囲" in response.json()["message"]
+
+
+def test_tools(client):
+    tools = {tool["name"]: tool for tool in client.get("/api/tools").json()}
+    assert tools["ffmpeg"]["required"] and tools["ffmpeg"]["version"]
+
+
+def test_unexpected_error_is_explained(tmp_path, temp, monkeypatch):
+    def fail(*_):
+        raise RuntimeError("想定外")
+
+    monkeypatch.setattr(jobs, "estimate_size", fail)
+    app = create_app(tmp_path / "output", tmp_path / "no-dist")
+    with TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False) as client:
+        client.app.state.workspace.source = jobs.Source("a", "a.mp4", tmp_path / "a" / "a.mp4", None)
+        response = client.post("/api/estimate", json={"source_id": "a", **SETTINGS})
+        assert response.status_code == 500
+        assert "もう一度試し" in response.json()["message"]

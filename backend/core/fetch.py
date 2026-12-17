@@ -3,7 +3,6 @@
 import json
 import math
 import re
-import shutil
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -12,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 from .errors import FetchError, GifmakerError, InvalidInputError, ToolFailedError
 from .probe import probe_video
-from .tools import Progress, find_tool, run_tool
+from .tools import DISK_FULL, Progress, find_node, find_tool, run_tool
 
 MAX_FETCH_SECONDS = 120  # 取り込んだ後に範囲を微調整できるよう、GIFの上限より長くする
 MAX_IMAGE_BYTES = 50_000_000
@@ -129,11 +128,13 @@ def _yt_dlp(args: list, url: str, **options) -> str:
         "--ignore-config", "--encoding", "utf-8", "--no-playlist", "--playlist-items", "1",
         "--socket-timeout", TIMEOUT_SECONDS, "--retries", "3", "--newline",
     ]
-    if node := shutil.which("node"):  # 動画の場所を調べるのにJavaScriptが要るサイトがある
+    if node := find_node():  # 動画の場所を調べるのにJavaScriptが要るサイトがある
         common += ["--js-runtimes", f"node:{node}"]
     try:
         return run_tool("yt-dlp", [*common, *args, "--", url], **options)
     except ToolFailedError as e:
+        if str(e).startswith(DISK_FULL):
+            raise
         reasons = re.findall(r"ERROR: (.+)", str(e))
         detail = f"\n詳細: {reasons[-1]}" if reasons else ""
         raise FetchError(f"このURLからは取り込めませんでした。{RETRY_HINT}{detail}") from e

@@ -52,6 +52,11 @@
 - URL画面には著作権・利用規約の注意書きを出し、保存するのは切り出した区間だけにする
 - 127.0.0.1でも他サイトのページから叩かれ得るので、APIはHostとOriginを検証する
 - ユーザーフォルダ名に日本語が含まれる。パスは `pathlib` で扱い、subprocessの出力はUTF-8と明示して読む。日本語パスでの変換をテストに入れる
+- `start.bat` は英数字だけで書く（UTF-8の日本語が入ると、cmdが行を途中で切って誤実行する）。日本語の文は `backend/setup/*.txt` に置いて表示する
+- 起動は `backend/launch.py` が受け持つ。8000〜8009番の空きを使い、すでに動いていればブラウザで開くだけにする。画面は、無いか元のコードより古いときだけビルドする
+- 黒い画面を閉じたときは、約5秒以内に変換を止めて作業ファイルを消す（Windowsはその後に強制終了する）
+- ffmpeg・ffprobeが無いときは画面全体で入れ方を案内し、gifski・yt-dlpが無いときは使える機能だけで動かす
+- ツールが出した文は「改行＋`詳細: `」の後ろに付ける。画面はそこから先を折りたたむ
 - エラー文は日本語で「何が起きたか」と「次にどうするか」を書く
 
 ## フォルダ構成
@@ -59,9 +64,9 @@
 ```
 gifmaker/
 ├─ CLAUDE.md
-├─ README.md              # フェーズ5
+├─ README.md              # 使い方・初回の準備・困ったとき
 ├─ pyproject.toml
-├─ start.bat              # ダブルクリック起動（フェーズ5）
+├─ start.bat              # ダブルクリック起動
 ├─ backend/
 │  ├─ core/               # 変換の中身。画面なしで動く
 │  │  ├─ tools.py         # 外部ツールの探索・実行・バージョン確認
@@ -81,13 +86,16 @@ gifmaker/
 │  │  ├─ main.py          # FastAPI本体。frontend/dist も配信
 │  │  ├─ routes.py
 │  │  └─ jobs.py          # ジョブの進捗・一時フォルダの管理
-│  └─ cli.py
+│  ├─ cli.py
+│  ├─ launch.py           # start.batの中身
+│  └─ setup/              # start.batが出す日本語の文
 ├─ frontend/
 │  └─ src/
 │     ├─ App.tsx
 │     ├─ api.ts
 │     └─ components/      # DropZone, RangePicker, SettingsPanel, ExportPanel, NumberField,
-                          # VideoEditor, ImageEditor, UrlPanel, EditPanel, CropLayer, TextLayer
+                          # VideoEditor, ImageEditor, UrlPanel, EditPanel, CropLayer, TextLayer,
+                          # ToolsPanel, ErrorMessage, ErrorBoundary
 ├─ samples/               # テスト用の短い動画・画像（ffmpegで生成）
 ├─ tests/
 ├─ tools/                 # 実行ファイル置き場（git管理外）
@@ -96,7 +104,7 @@ gifmaker/
 
 ## コマンド
 
-使うときは、画面をビルドしてからサーバーを起動し、http://127.0.0.1:8000 を開く。
+使うときは `start.bat` を開く（必要なら画面のビルドもする）。
 画面を直すときは、サーバーと `run dev` の両方を動かして http://127.0.0.1:5173 を開く。
 
 | 用途 | コマンド |
@@ -152,7 +160,7 @@ gifmaker/
 - [x] 同じ範囲のWebP・MP4書き出し
 
 ### フェーズ5 仕上げ
-- [ ] 起動スクリプト、外部ツールの有無チェック画面、エラー表示、README
+- [x] 起動スクリプト、外部ツールの有無チェック画面、エラー表示、README
 
 ### 保留（フェーズ5の後に判断）
 - 履歴・プリセット

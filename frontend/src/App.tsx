@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { messageOf } from "./api";
-import type { Crop, ImageItem, Job, Material, Settings, Source, Status } from "./api";
+import type { Crop, ImageItem, Job, Material, Settings, Source, Status, Tool } from "./api";
 import DropZone, { DropOverlay } from "./components/DropZone";
 import EditPanel from "./components/EditPanel";
+import ErrorMessage from "./components/ErrorMessage";
 import ExportPanel from "./components/ExportPanel";
 import type { Estimate } from "./components/ExportPanel";
 import ImageEditor from "./components/ImageEditor";
 import SettingsPanel from "./components/SettingsPanel";
+import ToolsPanel from "./components/ToolsPanel";
 import UrlPanel from "./components/UrlPanel";
 import VideoEditor from "./components/VideoEditor";
 import { outputSize } from "./format";
@@ -34,6 +36,7 @@ export default function App() {
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showTools, setShowTools] = useState(false);
   const session = useRef(0); // 素材を開き直すたびに増やし、前の素材の結果が遅れて届いても捨てる
 
   useEffect(() => {
@@ -41,6 +44,18 @@ export default function App() {
       setStatus(s);
       if (s.missing_tools.gifski) setSettings((v) => ({ ...v, engine: "ffmpeg" }));
     }, (e) => setError(messageOf(e)));
+  }, []);
+
+  const onToolsChecked = useCallback((tools: Tool[]) => {
+    const missing = Object.fromEntries(tools.filter((t) => t.problem).map((t) => [t.name, t.problem!]));
+    setStatus((s) => {
+      if (!s) return s;
+      // gifskiが使えるようになった・ならなくなったときだけ、変換方式を合わせる
+      if ("gifski" in missing !== "gifski" in s.missing_tools) {
+        setSettings((v) => ({ ...v, engine: "gifski" in missing ? "ffmpeg" : "gifski" }));
+      }
+      return { ...s, missing_tools: missing };
+    });
   }, []);
 
   const startSession = useCallback(() => {
@@ -116,7 +131,7 @@ export default function App() {
     const timer = setTimeout(() => {
       api.getEstimate(material, settings, abort.signal).then(
         ({ size }) => !abort.signal.aborted && size !== null && setEstimate({ state: "ready", size }),
-        () => !abort.signal.aborted && setEstimate({ state: "failed" }),
+        (e) => !abort.signal.aborted && setEstimate({ state: "failed", message: messageOf(e) }),
       );
     }, 500);
     return () => {
@@ -145,8 +160,9 @@ export default function App() {
     void api.removeImage(id).catch(() => {}); // 消し残しても、終了時に片付く
   };
 
-  const missing = Object.entries(status?.missing_tools ?? {}).filter(([name]) => name !== "yt-dlp");
-  const editing = material && !choosing && status;
+  const toolsNeeded = !!status && ("ffmpeg" in status.missing_tools || "ffprobe" in status.missing_tools);
+  const tooling = toolsNeeded || showTools;
+  const editing = material && !choosing && status && !tooling;
   const change = (some: Partial<Settings>) => setSettings((v) => ({ ...v, ...some }));
   const setCrop = (crop: Crop | null) => setMaterial((m) => (m?.kind === "video" ? { ...m, crop } : m));
   const original = material && originalSize(material);
@@ -159,26 +175,28 @@ export default function App() {
     <>
       <header>
         <h1>gifmaker</h1>
-        {material && (
-          <p className="source-name">
-            {material.kind === "video" ? material.source.name : `画像 ${material.images.length}枚`}
-          </p>
-        )}
-        {material && (
+        <p className="source-name">
+          {material?.kind === "video" ? material.source.name : material && `画像 ${material.images.length}枚`}
+        </p>
+        {!tooling && <button type="button" className="link" onClick={() => setShowTools(true)}>ツールの確認</button>}
+        {material && !tooling && (
           <button type="button" disabled={!!busy} onClick={() => setChoosing(!choosing)}>
             {choosing ? "編集に戻る" : "別の素材を開く"}
           </button>
         )}
       </header>
       <main>
-        {error && <p className="error" role="alert">{error}</p>}
-        {missing.map(([name, message]) => <p key={name} className="error" role="alert">{message}</p>)}
-        <DropOverlay
-          busy={busy}
-          message={kind === "images" ? "画像なら末尾に追加、動画なら切り替え" : "ドロップして開く"}
-          onFiles={openFiles}
-        />
-        {!editing && (
+        {error && <ErrorMessage message={error} onClose={() => setError(null)} />}
+        {tooling ? (
+          <ToolsPanel blocking={toolsNeeded} onChecked={onToolsChecked} onClose={() => setShowTools(false)} />
+        ) : (
+          <DropOverlay
+            busy={busy}
+            message={kind === "images" ? "画像なら末尾に追加、動画なら切り替え" : "ドロップして開く"}
+            onFiles={openFiles}
+          />
+        )}
+        {!editing && !tooling && (
           <>
             <DropZone busy={busy} onFiles={openFiles} />
             <UrlPanel

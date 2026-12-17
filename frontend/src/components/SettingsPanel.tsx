@@ -95,6 +95,9 @@ export default function SettingsPanel({
           </select>
         </label>
       )}
+      {settings.format === "gif" && gifskiMissing && (
+        <p className="muted">gifskiを入れると、より軽くてきれいなGIFになります。入れ方は「ツールの確認」にあります。</p>
+      )}
       {(settings.format !== "gif" || settings.engine === "gifski") && (
         <label className="setting">
           <span className="row"><span>画質</span><output>{settings.quality}</output></span>

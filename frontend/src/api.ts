@@ -93,6 +93,16 @@ export interface Status {
   };
 }
 
+export interface Tool {
+  name: string;
+  purpose: string;
+  required: boolean;
+  command: string;
+  version: string | null;
+  path: string | null;
+  problem: string | null;
+}
+
 export class ApiError extends Error {
   updateMayHelp: boolean;
 
@@ -110,12 +120,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     response = await fetch(url, init);
   } catch (e) {
     if (init?.signal?.aborted) throw e;
-    throw new ApiError("サーバーにつながりません。起動しているか確認してください。");
+    throw new ApiError("gifmakerが止まっています。start.bat をもう一度開いてから、この画面を読み直してください。");
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(
-      body?.message ?? `サーバーでエラーが起きました（${response.status}）。`,
+      body?.message ?? `サーバーでエラーが起きました（${response.status}）。もう一度試し、続くときはgifmakerを開き直してください。`,
       body?.update_may_help,
     );
   }
@@ -131,6 +141,7 @@ const post = <T>(url: string, body?: unknown, signal?: AbortSignal) =>
   });
 
 export const getStatus = () => request<Status>("/api/status");
+export const checkTools = () => request<Tool[]>("/api/tools");
 
 export const openSource = (file: File) =>
   request<Source>(`/api/sources?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });

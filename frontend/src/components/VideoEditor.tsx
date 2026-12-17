@@ -3,6 +3,7 @@ import * as api from "../api";
 import { messageOf } from "../api";
 import type { Crop, Range, Settings, Source } from "../api";
 import CropLayer from "./CropLayer";
+import ErrorMessage from "./ErrorMessage";
 import RangePicker from "./RangePicker";
 import TextLayer from "./TextLayer";
 
@@ -65,7 +66,7 @@ export default function VideoEditor({
   return (
     <div className="preview-wait">
       {"error" in preview ? (
-        <p className="error" role="alert">{preview.error}</p>
+        <ErrorMessage message={preview.error} />
       ) : (
         <>
           <p>この形式はそのまま再生できないため、プレビュー用に変換しています。</p>

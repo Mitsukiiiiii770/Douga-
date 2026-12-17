@@ -1,0 +1,5 @@
+準備に使う uv が見つかりません。
+PowerShell で次を実行してから、もう一度開いてください。
+
+    winget install astral-sh.uv
+
