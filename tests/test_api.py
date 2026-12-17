@@ -1,9 +1,11 @@
+import io
 import tempfile
 import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from backend.api import jobs
 from backend.api.main import create_app
@@ -242,3 +244,49 @@ def test_screen_is_always_up_to_date(tmp_path, temp):
     with TestClient(create_app(tmp_path / "output", dist), base_url="http://127.0.0.1") as client:
         response = client.get("/")
         assert (response.text, response.headers["cache-control"]) == ("画面", "no-cache")
+
+
+TEXT = {"text": "やあ", "position": "bottom", "size": 20, "color": "yellow"}
+
+
+@pytest.mark.parametrize(("format", "media_type"), [
+    ("gif", "image/gif"), ("webp", "image/webp"), ("mp4", "video/mp4"),
+])
+def test_edits_and_formats(client, clip, format, media_type):
+    source = upload(client, clip).json()
+    request = {
+        "source_id": source["id"], **SETTINGS, "format": format, "speed": 2, "direction": "boomerang",
+        "crop": {"x": 0.25, "y": 0, "width": 0.5, "height": 1}, "text": TEXT, "target_mb": 8,
+    }
+    assert client.post("/api/estimate", json=request).json()["size"] > 500
+    job = wait(client, client.post("/api/jobs", json=request).json())
+    assert (job["status"], job["name"], job["note"]) == ("done", f"clip.{format}", None)
+    response = client.get(f"/api/jobs/{job['id']}/file")
+    assert response.headers["content-type"] == media_type
+
+
+def test_target_size_is_explained(client, clip):
+    source = upload(client, clip).json()
+    request = {"source_id": source["id"], **SETTINGS, "end": 4, "width": 640, "target_mb": 0.4}
+    job = wait(client, client.post("/api/jobs", json=request).json())
+    assert job["size"] <= 400_000
+    assert "幅を640→" in job["note"]
+
+
+def test_text_preview(client):
+    response = client.get("/api/text", params={**TEXT, "width": 320, "height": 180})
+    assert response.headers["content-type"] == "image/png"
+    with Image.open(io.BytesIO(response.content)) as image:
+        assert image.size == (320, 180)
+        assert image.getbbox()[1] > 90
+    for change in ({"width": 99999}, {"text": "あ" * 201}, {"position": "x"}):
+        response = client.get("/api/text", params={**TEXT, "width": 320, "height": 180, **change})
+        assert response.status_code in (400, 422)
+
+
+def test_bad_crop(client, clip):
+    source = upload(client, clip).json()
+    crop = {"x": 0.9, "y": 0, "width": 0.5, "height": 1}
+    response = client.post("/api/jobs", json={"source_id": source["id"], **SETTINGS, "crop": crop})
+    assert response.status_code == 400
+    assert "切り抜く範囲" in response.json()["message"]

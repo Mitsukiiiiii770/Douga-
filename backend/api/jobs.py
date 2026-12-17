@@ -63,6 +63,7 @@ class Job:
     status: Literal["queued", "running", "done", "error", "cancelled"] = "queued"
     progress: float = 0.0
     message: str | None = None
+    note: str | None = None  # 目標容量のために下げた設定の説明
     update_may_help: bool = False  # yt-dlpの更新で直る可能性がある失敗
     output: Path | None = None
     source: Source | None = None  # URLから取り込んだ動画
@@ -184,8 +185,10 @@ class Workspace:
 
     def start_convert(self, source: Source, settings: ConvertSettings) -> Job:
         def work(job: Job, on_progress: Progress) -> None:
-            output = self._output_path(source.name)
-            job.output = convert_video(source.path, output, settings, on_progress)
+            output = self._output_path(source.name, settings.format)
+            job.output = convert_video(
+                source.path, output, settings, on_progress, lambda note: setattr(job, "note", note)
+            )
 
         return self._start(work)
 
@@ -194,7 +197,10 @@ class Workspace:
         name = self.get_image(images[0][0]).name if images else ""
 
         def work(job: Job, on_progress: Progress) -> None:
-            job.output = convert_images(items, self._output_path(name), settings, on_progress)
+            job.output = convert_images(
+                items, self._output_path(name, settings.format), settings, on_progress,
+                lambda note: setattr(job, "note", note),
+            )
 
         return self._start(work)
 
@@ -247,13 +253,13 @@ class Workspace:
             if job is not keep:
                 job.cancel.set()
 
-    def _output_path(self, source_name: str) -> Path:
+    def _output_path(self, source_name: str, suffix: str) -> Path:
         """既にあるファイルを上書きしない保存先。"""
         stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", Path(source_name).stem).strip(" .")[:100]
         stem = stem or "gifmaker"
-        path, number = self.output_dir / f"{stem}.gif", 2
+        path, number = self.output_dir / f"{stem}.{suffix}", 2
         while path.exists():
-            path, number = self.output_dir / f"{stem}-{number}.gif", number + 1
+            path, number = self.output_dir / f"{stem}-{number}.{suffix}", number + 1
         return path
 
     # --- 見積もり ---

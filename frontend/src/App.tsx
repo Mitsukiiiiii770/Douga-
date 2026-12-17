@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { messageOf } from "./api";
-import type { ImageItem, Job, Material, Settings, Source, Status } from "./api";
+import type { Crop, ImageItem, Job, Material, Settings, Source, Status } from "./api";
 import DropZone, { DropOverlay } from "./components/DropZone";
+import EditPanel from "./components/EditPanel";
 import ExportPanel from "./components/ExportPanel";
 import type { Estimate } from "./components/ExportPanel";
 import ImageEditor from "./components/ImageEditor";
 import SettingsPanel from "./components/SettingsPanel";
 import UrlPanel from "./components/UrlPanel";
 import VideoEditor from "./components/VideoEditor";
+import { outputSize } from "./format";
 
+// 素材ごとの編集。別の素材を開いたら元に戻す
+const NO_EDITS = {
+  speed: 1, direction: "normal", text: { text: "", position: "bottom", size: 8, color: "white" },
+} satisfies Partial<Settings>;
 const DEFAULTS: Settings = {
-  width: 480, fps: 12, loop: 0, engine: "gifski", quality: 90, fit: "contain", background: "white",
+  width: 480, fps: 12, loop: 0, engine: "gifski", quality: 90, format: "gif", target_mb: 8,
+  fit: "contain", background: "white", ...NO_EDITS,
 };
 const DEFAULT_RANGE_SECONDS = 5;
 const DEFAULT_IMAGE_SECONDS = 1;
@@ -36,19 +43,21 @@ export default function App() {
     }, (e) => setError(messageOf(e)));
   }, []);
 
-  const replaceMaterial = useCallback((next: Material) => {
+  const startSession = useCallback(() => {
     session.current++;
-    setMaterial(next);
-    setChoosing(false);
     setJob(null);
-    setError(null);
+    setSettings((v) => ({ ...v, ...NO_EDITS }));
   }, []);
 
   const showVideo = useCallback((source: Source) => {
-    replaceMaterial({
-      kind: "video", source, range: { start: 0, end: Math.min(DEFAULT_RANGE_SECONDS, source.duration) },
+    startSession();
+    setMaterial({
+      kind: "video", source, crop: null,
+      range: { start: 0, end: Math.min(DEFAULT_RANGE_SECONDS, source.duration) },
     });
-  }, [replaceMaterial]);
+    setChoosing(false);
+    setError(null);
+  }, [startSession]);
 
   /** 画像を加える。画像を編集中なら末尾に足し、そうでなければ新しく始める。 */
   const appendImage = useCallback((added: Omit<ImageItem, "seconds">) => {
@@ -72,10 +81,7 @@ export default function App() {
     }
     const failures: string[] = [];
     if (images.length) {
-      if (kind !== "images") {
-        session.current++;
-        setJob(null);
-      }
+      if (kind !== "images") startSession();
       for (const [i, file] of images.entries()) {
         setBusy(`画像を読み込んでいます…（${i + 1}/${images.length}）`);
         try {
@@ -94,7 +100,7 @@ export default function App() {
     }
     setBusy(null);
     if (failures.length) setError(failures.join("\n"));
-  }, [kind, appendImage, showVideo]);
+  }, [kind, appendImage, showVideo, startSession]);
 
   const imageCount = material?.kind === "images" ? material.images.length : 0;
   const blocked =
@@ -141,6 +147,13 @@ export default function App() {
 
   const missing = Object.entries(status?.missing_tools ?? {}).filter(([name]) => name !== "yt-dlp");
   const editing = material && !choosing && status;
+  const change = (some: Partial<Settings>) => setSettings((v) => ({ ...v, ...some }));
+  const setCrop = (crop: Crop | null) => setMaterial((m) => (m?.kind === "video" ? { ...m, crop } : m));
+  const original = material && originalSize(material);
+  const output = original && outputSize(settings.width, original);
+  const edits = editing && (
+    <EditPanel material={material} settings={settings} limits={status.limits} onCrop={setCrop} onChange={change} />
+  );
 
   return (
     <>
@@ -173,29 +186,34 @@ export default function App() {
               missing={status?.missing_tools["yt-dlp"]}
               onVideo={showVideo}
               onImage={(image) => {
-                if (kind !== "images") {
-                  session.current++;
-                  setJob(null);
-                }
+                if (kind !== "images") startSession();
                 appendImage(image);
               }}
             />
           </>
         )}
-        {editing && (
+        {editing && original && output && (
           <div className="workspace">
             {material.kind === "video" ? (
-              <VideoEditor
-                key={material.source.id}
-                source={material.source}
-                range={material.range}
-                maxSeconds={status.limits.seconds}
-                onRange={(range) => setMaterial({ ...material, range })}
-              />
+              <div className="video-column">
+                <VideoEditor
+                  key={material.source.id}
+                  source={material.source}
+                  range={material.range}
+                  crop={material.crop}
+                  settings={settings}
+                  output={output}
+                  maxSeconds={status.limits.seconds}
+                  onRange={(range) => setMaterial({ ...material, range })}
+                  onCrop={setCrop}
+                />
+                {edits}
+              </div>
             ) : (
               <ImageEditor
                 images={material.images}
                 settings={settings}
+                output={output}
                 limits={status.limits}
                 busy={busy}
                 onChange={(images) => setMaterial({ kind: "images", images })}
@@ -204,16 +222,20 @@ export default function App() {
               />
             )}
             <aside>
+              {material.kind === "images" && edits}
               <SettingsPanel
                 kind={material.kind}
-                original={originalSize(material)}
+                original={original}
+                output={output}
                 settings={settings}
                 limits={status.limits}
                 gifskiMissing={"gifski" in status.missing_tools}
-                onChange={(change) => setSettings((v) => ({ ...v, ...change }))}
+                onChange={change}
               />
               <ExportPanel
                 estimate={estimate}
+                settings={settings}
+                fpsToo={material.kind === "video"}
                 job={job}
                 blocked={blocked}
                 onConvert={() => void convert()}
@@ -229,7 +251,9 @@ export default function App() {
 
 function originalSize(material: Material) {
   if (material.kind === "video") {
-    const { width, height } = material.source;
+    const { source, crop } = material;
+    const width = Math.max(1, Math.round(source.width * (crop?.width ?? 1)));
+    const height = Math.max(1, Math.round(source.height * (crop?.height ?? 1)));
     return { width, height, maxWidth: width };
   }
   const { width, height } = material.images[0];

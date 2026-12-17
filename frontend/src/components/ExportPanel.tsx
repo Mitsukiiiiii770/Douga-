@@ -1,23 +1,27 @@
-import { gifUrl } from "../api";
-import type { Job } from "../api";
+import { resultUrl } from "../api";
+import type { Job, Settings } from "../api";
 import { formatSize } from "../format";
 
 export type Estimate = { state: "loading" } | { state: "ready"; size: number } | { state: "failed" };
 
 interface Props {
   estimate: Estimate;
+  settings: Settings;
+  fpsToo: boolean; // 容量を収めるとき、fpsも下げられる素材か
   job: Job | null;
   blocked?: string; // 変換できない理由
   onConvert: () => void;
   onCancel: () => void;
 }
 
-const TARGET_BYTES = 8_000_000; // チャットやSNSに貼れる目安
+const CHAT_MB = 8; // チャットやSNSに貼れる目安
+const FORMAT_NAMES = { gif: "GIF", webp: "WebP", mp4: "MP4" };
 
-export default function ExportPanel({ estimate, job, blocked, onConvert, onCancel }: Props) {
+export default function ExportPanel({ estimate, settings, fpsToo, job, blocked, onConvert, onCancel }: Props) {
   const running = job?.status === "queued" || job?.status === "running";
   const size = estimate.state === "ready" ? estimate.size : null;
-  const heavy = size !== null && size > TARGET_BYTES;
+  const limit = settings.target_mb ?? CHAT_MB;
+  const heavy = size !== null && size > limit * 1_000_000;
 
   return (
     <div className="export">
@@ -28,7 +32,11 @@ export default function ExportPanel({ estimate, job, blocked, onConvert, onCance
         </strong>
       </div>
       {heavy && (
-        <p className="notice">チャットに貼る目安の8MBを超えそうです。幅を小さくするか、範囲やコマ数を減らしてください。</p>
+        <p className="notice">
+          {settings.target_mb
+            ? `変換するときに幅${fpsToo ? "となめらかさ" : ""}を自動で下げて、${limit}MB以内に収めます。`
+            : `チャットに貼る目安の${limit}MBを超えそうです。「容量の上限」を入れると、自動で収められます。`}
+        </p>
       )}
 
       {running ? (
@@ -38,7 +46,9 @@ export default function ExportPanel({ estimate, job, blocked, onConvert, onCance
           <button type="button" onClick={onCancel}>中止</button>
         </div>
       ) : (
-        <button type="button" className="primary wide" onClick={onConvert} disabled={!!blocked}>GIFに変換</button>
+        <button type="button" className="primary wide" onClick={onConvert} disabled={!!blocked}>
+          {FORMAT_NAMES[settings.format]}に変換
+        </button>
       )}
       {blocked && <p className="muted">{blocked}</p>}
 
@@ -46,12 +56,15 @@ export default function ExportPanel({ estimate, job, blocked, onConvert, onCance
       {job?.status === "cancelled" && <p className="muted" role="status">変換を中止しました。</p>}
       {job?.status === "done" && (
         <div className="result">
-          <img src={gifUrl(job.id)} alt="できあがったGIF" />
+          {job.name?.endsWith(".mp4")
+            ? <video src={resultUrl(job.id)} autoPlay loop muted playsInline controls aria-label="できあがった動画" />
+            : <img src={resultUrl(job.id)} alt="できあがった画像" />}
           <p role="status">
             <strong>{job.name}</strong>（{formatSize(job.size!)}）を保存しました。
           </p>
+          {job.note && <p className="notice">{job.note}</p>}
           <p className="muted path">{job.path}</p>
-          <a className="button" href={`${gifUrl(job.id)}?download=true`}>ダウンロード</a>
+          <a className="button" href={`${resultUrl(job.id)}?download=true`}>ダウンロード</a>
         </div>
       )}
     </div>

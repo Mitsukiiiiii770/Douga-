@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { Range, Source } from "../api";
 import { clamp, formatTime } from "../format";
 import NumberField from "./NumberField";
@@ -9,6 +9,8 @@ interface Props {
   src: string;
   range: Range;
   maxSeconds: number;
+  speed: number;
+  overlay: ReactNode; // 動画の上に重ねるもの
   onRange: (range: Range) => void;
   onUnplayable: () => void;
 }
@@ -16,7 +18,9 @@ interface Props {
 const MIN_SECONDS = 0.2;
 
 /** 動画のプレビューと、開始・終了を決めるタイムライン。 */
-export default function RangePicker({ source, src, range, maxSeconds, onRange, onUnplayable }: Props) {
+export default function RangePicker({
+  source, src, range, maxSeconds, speed, overlay, onRange, onUnplayable,
+}: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef<"start" | "end" | "seek" | null>(null);
@@ -49,6 +53,10 @@ export default function RangePicker({ source, src, range, maxSeconds, onRange, o
     onRange({ start: Math.max(0, start), end: Math.min(duration, end) });
     seek(edge === "start" ? start : end);
   };
+
+  useEffect(() => {
+    if (video.current) video.current.playbackRate = speed;
+  }, [speed]);
 
   // 再生中は範囲の終わりで先頭に戻す
   useEffect(() => {
@@ -129,22 +137,32 @@ export default function RangePicker({ source, src, range, maxSeconds, onRange, o
 
   return (
     <section className="picker" aria-label="範囲の指定">
-      <video
-        key={src}
-        ref={video}
-        src={src}
-        muted
-        playsInline
-        preload="auto"
-        onClick={toggle}
-        onError={onUnplayable}
-        onLoadedMetadata={(e) => {
-          const v = e.currentTarget;
-          // 音だけ再生できる形式や、長さの情報が無くて頭出しできない録画もある
-          if (v.videoWidth === 0 || !Number.isFinite(v.duration)) onUnplayable();
-          else v.currentTime = range.start;
+      <div
+        className="stage"
+        style={{
+          aspectRatio: `${source.width} / ${source.height}`,
+          width: `min(100%, 62vh * ${source.width / source.height})`,
         }}
-      />
+      >
+        <video
+          key={src}
+          ref={video}
+          src={src}
+          muted
+          playsInline
+          preload="auto"
+          onClick={toggle}
+          onError={onUnplayable}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            // 音だけ再生できる形式や、長さの情報が無くて頭出しできない録画もある
+            if (v.videoWidth === 0 || !Number.isFinite(v.duration)) onUnplayable();
+            else v.currentTime = range.start;
+            v.playbackRate = speed;
+          }}
+        />
+        {overlay}
+      </div>
       <div
         className="track"
         ref={track}

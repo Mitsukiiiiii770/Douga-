@@ -21,13 +21,34 @@ export interface Settings {
   loop: number;
   engine: "gifski" | "ffmpeg";
   quality: number;
-  fps: number; // 動画だけ
+  format: "gif" | "webp" | "mp4";
+  text: TextSettings;
+  target_mb: number | null; // この容量に収まるよう、幅とfpsを自動で下げる
+  fps: number; // ここから動画だけ
+  speed: number;
+  direction: "normal" | "reverse" | "boomerang";
   fit: "contain" | "cover"; // ここから画像だけ
   background: "white" | "black";
 }
 
+export interface TextSettings {
+  text: string;
+  position: "top" | "middle" | "bottom";
+  size: number; // 出力の幅に対する%
+  color: "white" | "black" | "yellow";
+}
+
+/** 切り抜く範囲。元の動画の幅と高さを1とした割合。 */
+export interface Crop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  ratio: number | null; // 保つ縦横比。画面の操作だけで使う
+}
+
 export type Material =
-  | { kind: "video"; source: Source; range: Range }
+  | { kind: "video"; source: Source; range: Range; crop: Crop | null }
   | { kind: "images"; images: ImageItem[] };
 
 export type UrlContent =
@@ -44,6 +65,7 @@ export interface Job {
   status: "queued" | "running" | "done" | "error" | "cancelled";
   progress: number;
   message: string | null;
+  note?: string | null;
   update_may_help: boolean;
   path?: string;
   name?: string;
@@ -63,6 +85,11 @@ export interface Status {
     images: number;
     min_image_seconds: number;
     max_image_seconds: number;
+    min_speed: number;
+    max_speed: number;
+    text: number;
+    min_target_mb: number;
+    max_target_mb: number;
   };
 }
 
@@ -126,9 +153,10 @@ export const startFetch = (url: string, title: string, range: Range) =>
 export const updateYtDlp = () => post<{ version: string }>("/api/yt-dlp/update");
 
 function convertBody(material: Material, settings: Settings) {
-  const { fps, fit, background, ...common } = settings;
+  const { fps, speed, direction, fit, background, text, ...rest } = settings;
+  const common = { ...rest, text: text.text.trim() ? text : null };
   return material.kind === "video"
-    ? { source_id: material.source.id, ...material.range, fps, ...common }
+    ? { source_id: material.source.id, ...material.range, crop: material.crop, fps, speed, direction, ...common }
     : { images: material.images.map(({ id, seconds }) => ({ id, seconds })), fit, background, ...common };
 }
 
@@ -141,7 +169,10 @@ export const getEstimate = (material: Material, settings: Settings, signal: Abor
   post<{ size: number | null }>(`${convertPath(material)}/estimate`, convertBody(material, settings), signal);
 
 export const cancelJob = (id: string) => request<Job>(`/api/jobs/${id}`, { method: "DELETE" });
-export const gifUrl = (id: string) => `/api/jobs/${id}/file`;
+export const resultUrl = (id: string) => `/api/jobs/${id}/file`;
+
+export const textUrl = (text: TextSettings, width: number, height: number) =>
+  `/api/text?${new URLSearchParams({ ...text, size: String(text.size), width: String(width), height: String(height) })}`;
 
 /** 終わるまで進み具合を問い合わせる。 */
 export async function followJob(job: Job, onChange: (job: Job) => void): Promise<Job> {

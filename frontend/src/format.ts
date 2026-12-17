@@ -8,6 +8,12 @@ export function formatTime(seconds: number) {
   return `${Math.floor(tenths / 600)}:${s.toFixed(1).padStart(4, "0")}`;
 }
 
+/** 拡大はせず、縦横比を保って幅を合わせた大きさ。 */
+export function outputSize(width: number, original: { width: number; height: number; maxWidth: number }) {
+  const actual = Math.min(width, original.maxWidth);
+  return { width: actual, height: Math.max(1, Math.round((actual * original.height) / original.width)) };
+}
+
 export const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 /** "1:23.5" や "83.5" を秒にする。読めなければnull。 */

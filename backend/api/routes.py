@@ -1,24 +1,29 @@
 """画面から呼ばれるAPI。"""
 
+import io
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.core.fetch import MAX_FETCH_SECONDS, update_yt_dlp
 from backend.core.models import (
-    MAX_FPS, MAX_IMAGE_SECONDS, MAX_IMAGES, MAX_SECONDS, MAX_WIDTH, MIN_FPS, MIN_IMAGE_SECONDS,
-    MIN_WIDTH, ConvertSettings, ImageSettings,
+    MAX_FPS, MAX_IMAGE_SECONDS, MAX_IMAGES, MAX_SECONDS, MAX_SPEED, MAX_TARGET_MB, MAX_TEXT_LENGTH,
+    MAX_WIDTH, MIN_FPS, MIN_IMAGE_SECONDS, MIN_SPEED, MIN_TARGET_MB, MIN_WIDTH, ConvertSettings,
+    Crop, ImageSettings, TextOverlay,
 )
+from backend.core.text import render_text
 from backend.core.tools import missing_tools
 
 from .jobs import Job, NotFoundError, Source, StoredImage, Workspace
 
 router = APIRouter(prefix="/api")
+
+MEDIA_TYPES = {".gif": "image/gif", ".webp": "image/webp", ".mp4": "video/mp4"}
 
 
 def get_workspace(request: Request) -> Workspace:
@@ -28,18 +33,58 @@ def get_workspace(request: Request) -> Workspace:
 WorkspaceDep = Annotated[Workspace, Depends(get_workspace)]
 
 
-class ConvertRequest(BaseModel):
-    source_id: str
-    start: float
-    end: float
+class TextBody(BaseModel):
+    text: str
+    position: str
+    size: float
+    color: str
+
+    def overlay(self) -> TextOverlay:
+        return TextOverlay(self.text, self.position, self.size, self.color)
+
+
+class TextPreviewRequest(TextBody):
+    width: int = Field(ge=1, le=MAX_WIDTH)
+    height: int = Field(ge=1, le=10000)
+
+
+class CropBody(BaseModel):
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class OutputRequest(BaseModel):
+    """動画からでも画像からでも使う設定。"""
+
     width: int
-    fps: float
     loop: int
     engine: str
     quality: int
+    format: str = "gif"
+    text: TextBody | None = None
+    target_mb: float | None = None
+
+    def common(self) -> dict[str, Any]:
+        fields = self.model_dump(include=set(OutputRequest.model_fields))
+        return fields | {"text": self.text.overlay() if self.text else None}
+
+
+class ConvertRequest(OutputRequest):
+    source_id: str
+    start: float
+    end: float
+    fps: float
+    speed: float = 1
+    direction: str = "normal"
+    crop: CropBody | None = None
 
     def settings(self) -> ConvertSettings:
-        return ConvertSettings(**self.model_dump(exclude={"source_id"}))
+        return ConvertSettings(
+            start=self.start, end=self.end, fps=self.fps, speed=self.speed, direction=self.direction,
+            crop=Crop(**self.crop.model_dump()) if self.crop else None, **self.common(),
+        )
 
 
 class ImageEntry(BaseModel):
@@ -47,17 +92,13 @@ class ImageEntry(BaseModel):
     seconds: float
 
 
-class ImagesRequest(BaseModel):
+class ImagesRequest(OutputRequest):
     images: list[ImageEntry]
-    width: int
-    loop: int
-    engine: str
-    quality: int
     fit: str
     background: str
 
     def settings(self) -> ImageSettings:
-        return ImageSettings(**self.model_dump(exclude={"images"}))
+        return ImageSettings(fit=self.fit, background=self.background, **self.common())
 
     def entries(self) -> list[tuple[str, float]]:
         return [(image.id, image.seconds) for image in self.images]
@@ -86,7 +127,7 @@ def source_json(source: Source) -> dict[str, Any]:
 
 def job_json(job: Job) -> dict[str, Any]:
     result = {"id": job.id, "status": job.status, "progress": job.progress,
-              "message": job.message, "update_may_help": job.update_may_help}
+              "message": job.message, "note": job.note, "update_may_help": job.update_may_help}
     if job.status == "done" and job.output:
         result |= {"path": str(job.output), "name": job.output.name,
                    "size": job.output.stat().st_size}
@@ -102,8 +143,18 @@ def status() -> dict[str, Any]:
         "limits": {"seconds": MAX_SECONDS, "min_width": MIN_WIDTH, "max_width": MAX_WIDTH,
                    "min_fps": MIN_FPS, "max_fps": MAX_FPS,
                    "fetch_seconds": MAX_FETCH_SECONDS, "images": MAX_IMAGES,
-                   "min_image_seconds": MIN_IMAGE_SECONDS, "max_image_seconds": MAX_IMAGE_SECONDS},
+                   "min_image_seconds": MIN_IMAGE_SECONDS, "max_image_seconds": MAX_IMAGE_SECONDS,
+                   "min_speed": MIN_SPEED, "max_speed": MAX_SPEED, "text": MAX_TEXT_LENGTH,
+                   "min_target_mb": MIN_TARGET_MB, "max_target_mb": MAX_TARGET_MB},
     }
+
+
+@router.get("/text")
+def text_preview(query: Annotated[TextPreviewRequest, Query()]) -> Response:
+    """文字入れのプレビュー。出力と同じ描き方をした、透明なPNG。"""
+    png = io.BytesIO()
+    render_text(query.overlay(), (query.width, query.height)).save(png, "png", compress_level=1)
+    return Response(png.getvalue(), media_type="image/png")
 
 
 @router.post("/sources")
@@ -218,9 +269,10 @@ def cancel_job(job_id: str, workspace: WorkspaceDep) -> dict[str, Any]:
 def job_file(job_id: str, workspace: WorkspaceDep, download: bool = False) -> FileResponse:
     job = workspace.get_job(job_id)
     if job.status != "done" or job.output is None or not job.output.is_file():
-        raise NotFoundError("GIFが見つかりません。もう一度変換してください。")
+        raise NotFoundError("できたファイルが見つかりません。もう一度変換してください。")
     return FileResponse(
         job.output,
+        media_type=MEDIA_TYPES[job.output.suffix],
         filename=job.output.name,
         content_disposition_type="attachment" if download else "inline",
     )

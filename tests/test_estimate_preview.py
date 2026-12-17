@@ -2,7 +2,8 @@ import pytest
 from PIL import Image
 
 from backend.core.convert import convert_video
-from backend.core.estimate import estimate_size, frame_sizes
+from backend.core.encode import frame_sizes
+from backend.core.estimate import estimate_size
 from backend.core.models import ConvertSettings
 from backend.core.preview import make_preview
 from backend.core.probe import probe_video
@@ -25,7 +26,7 @@ def test_short_range_is_exact(clip, tmp_path):
 @pytest.mark.parametrize("engine", ["gifski", "ffmpeg"])
 def test_frame_sizes(clip, tmp_path, engine):
     gif = convert_video(clip, tmp_path / "out.gif", ConvertSettings(0, 1, width=64, engine=engine))
-    sizes = frame_sizes(gif.read_bytes())
+    sizes = frame_sizes(gif)
     with Image.open(gif) as image:
         assert len(sizes) == image.n_frames
     assert sum(sizes) == pytest.approx(gif.stat().st_size, abs=800)

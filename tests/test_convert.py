@@ -4,7 +4,7 @@ import tempfile
 import pytest
 from PIL import Image
 
-from backend.core import convert as convert_module
+from backend.core import clip as clip_module
 from backend.core.convert import convert_video
 from backend.core.errors import InvalidInputError, ToolFailedError
 from backend.core.models import ConvertSettings
@@ -119,7 +119,7 @@ def test_failure_keeps_existing_output_and_cleans_up(clip, tmp_path, monkeypatch
     def fail(*args, **kwargs):
         raise ToolFailedError("失敗")
 
-    monkeypatch.setattr(convert_module, "run_tool", fail)
+    monkeypatch.setattr(clip_module, "run_ffmpeg", fail)
     with pytest.raises(ToolFailedError):
         convert_video(clip, out, ConvertSettings(0, 1))
     assert out.read_bytes() == b"old"

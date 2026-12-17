@@ -3,10 +3,12 @@ import { imageUrl } from "../api";
 import type { ImageItem, Settings, Status } from "../api";
 import { FileButton } from "./DropZone";
 import NumberField from "./NumberField";
+import TextLayer from "./TextLayer";
 
 interface Props {
   images: ImageItem[];
   settings: Settings;
+  output: { width: number; height: number };
   limits: Status["limits"];
   busy: string | null;
   onChange: (images: ImageItem[]) => void;
@@ -15,7 +17,9 @@ interface Props {
 }
 
 /** 画像の並べ替えと、1枚ごとの表示秒数。 */
-export default function ImageEditor({ images, settings, limits, busy, onChange, onRemove, onAdd }: Props) {
+export default function ImageEditor({
+  images, settings, output, limits, busy, onChange, onRemove, onAdd,
+}: Props) {
   const [shown, setShown] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -46,16 +50,17 @@ export default function ImageEditor({ images, settings, limits, busy, onChange, 
     <section className="picker" aria-label="画像の並びと秒数">
       <button type="button" className="slides" aria-label={playing ? "プレビューを止める" : "プレビューを再生"}
         onClick={() => setPlaying(!playing)}>
-        <img
-          src={imageUrl(current.id)}
-          alt={current.name}
+        <span
+          className="stage"
           style={{
             aspectRatio: `${images[0].width} / ${images[0].height}`,
             width: `min(100%, 52vh * ${images[0].width / images[0].height})`,
-            objectFit: settings.fit,
-            background: settings.background,
           }}
-        />
+        >
+          <img src={imageUrl(current.id)} alt={current.name}
+            style={{ objectFit: settings.fit, background: settings.background }} />
+          <TextLayer text={settings.text} {...output} />
+        </span>
       </button>
       <div className="range-row">
         <button type="button" onClick={() => setPlaying(!playing)}>{playing ? "止める" : "再生"}</button>

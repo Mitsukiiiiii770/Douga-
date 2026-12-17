@@ -1,20 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { messageOf } from "../api";
-import type { Range, Source } from "../api";
+import type { Crop, Range, Settings, Source } from "../api";
+import CropLayer from "./CropLayer";
 import RangePicker from "./RangePicker";
+import TextLayer from "./TextLayer";
 
 interface Props {
   source: Source;
   range: Range;
+  crop: Crop | null;
+  settings: Settings;
+  output: { width: number; height: number };
   maxSeconds: number;
   onRange: (range: Range) => void;
+  onCrop: (crop: Crop) => void;
 }
 
 type Preview = { src: string } | { progress: number } | { error: string };
 
-/** 動画の範囲指定。ブラウザで再生できない形式なら、プレビュー用の動画をサーバーに作らせる。 */
-export default function VideoEditor({ source, range, maxSeconds, onRange }: Props) {
+/** 動画の範囲指定と、切り抜き・文字のプレビュー。ブラウザで再生できない形式なら、プレビュー用の動画をサーバーに作らせる。 */
+export default function VideoEditor({
+  source, range, crop, settings, output, maxSeconds, onRange, onCrop,
+}: Props) {
   const original = api.videoUrl(source.id);
   const [preview, setPreview] = useState<Preview>({ src: original });
   const alive = useRef(true);
@@ -37,12 +45,15 @@ export default function VideoEditor({ source, range, maxSeconds, onRange }: Prop
   };
 
   if ("src" in preview) {
+    const text = <TextLayer text={settings.text} {...output} />;
     return (
       <RangePicker
         source={source}
         src={preview.src}
         range={range}
         maxSeconds={maxSeconds}
+        speed={settings.speed}
+        overlay={crop ? <CropLayer crop={crop} source={source} onChange={onCrop}>{text}</CropLayer> : text}
         onRange={onRange}
         onUnplayable={() => {
           if (preview.src === original) void makePreview();
