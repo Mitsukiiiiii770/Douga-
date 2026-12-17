@@ -34,6 +34,9 @@ const trusted = require('../shared/trusted-hosts');
  */
 const RELEASE_TAG = 'gifmaker-latest';
 
+/** 公式の取得元。設定が空ならここを使う。設定に書き込まないので、場所が変わってもここを直せば全員に効く */
+const DEFAULT_SOURCE = 'Mitsukiiiiii770/Douga-';
+
 /** 話せる約束の版。配布物の protocol がこれと違えば取り込まない */
 const PROTOCOL = 1;
 const PLATFORM = 'win32-x64';
@@ -120,17 +123,18 @@ function installedVersion() {
 /* ---------------- 取得元 ---------------- */
 
 /**
- * 取得元。設定の gifmakerSource に「所有者/リポジトリ」か、手元のフォルダを書く。
+ * 取得元。ふだんは DEFAULT_SOURCE。
+ * 設定の gifmakerSource に「所有者/リポジトリ」か手元のフォルダを書くと、そちらを使う。
  * フォルダは GitHub に載せる前の確認用（パッチ置き場と同じ考え方）。
  */
 function source() {
-  const value = String(settings.get().gifmakerSource || '').trim();
+  const value = String(settings.get().gifmakerSource || '').trim() || DEFAULT_SOURCE;
   if (/^[\w.-]+\/[\w.-]+$/.test(value)) {
     // API ではなく配布用の URL を使う。API の回数制限（1 時間 60 回）を使わずに済む
     return { url: `https://github.com/${value}/releases/download/${RELEASE_TAG}/` };
   }
   if (value && path.isAbsolute(value)) return { dir: value };
-  throw new GifmakerError('GIF 機能の取得元が設定されていません。設定の「GIF 機能の取得元」を確認してください。');
+  throw new GifmakerError('GIF 機能の取得元の書き方が正しくありません。設定の「GIF 機能の取得元」を空にすると、元に戻ります。');
 }
 
 async function load(name, { limit, onProgress } = {}) {

@@ -83,8 +83,8 @@ const errorOf = async (promise) => {
   };
 
   group('取得元');
-  settings.set({ gifmakerSource: '' });
-  check('未設定なら、どこを直すかを伝える', (await errorOf(gifmaker.check())).includes('取得元'));
+  settings.set({ gifmakerSource: '書き間違い' });
+  check('書き方が違えば、どこを直すかを伝える', (await errorOf(gifmaker.check())).includes('取得元'));
   settings.set({ gifmakerSource: feed, downloadDir: path.join(tmpRoot, '保存先') });
   check('配布物が無ければ失敗する', (await errorOf(gifmaker.check())).includes('latest.json'));
 
@@ -166,6 +166,15 @@ const errorOf = async (promise) => {
     }
   };
   const base = 'https://github.com/someone/Douga-/releases/download/gifmaker-latest/latest.json';
+  // 取得元を指定して試すだけだと、何も設定していない人が使う場所の誤りに気づけない
+  check('初期値は空', settings.DEFAULTS.gifmakerSource === '', settings.DEFAULTS.gifmakerSource);
+  settings.set({ gifmakerSource: '' });
+  await errorOf(gifmaker.check());
+  check(
+    '何も設定していなければ、公式の場所を見る',
+    asked.pop() === 'https://github.com/Mitsukiiiiii770/Douga-/releases/download/gifmaker-latest/latest.json',
+    asked
+  );
   settings.set({ gifmakerSource: 'someone/Douga-' });
   check('まだ公開されていない', (await errorOf(gifmaker.check())).includes('公開されていない'));
   replies[base] = { status: 302, location: 'https://example.com/latest.json' };
