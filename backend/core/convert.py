@@ -3,15 +3,12 @@
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 
 from .errors import InvalidInputError
 from .models import ConvertSettings
-from .probe import probe_video
-from .tools import find_tool, run_tool
-
-Progress = Callable[[float], None]  # 0.0〜1.0
+from .probe import VideoInfo, probe_video
+from .tools import Progress, find_tool, run_ffmpeg, run_tool
 
 FRAMES_SHARE = 0.3  # gifski使用時に、コマの切り出しが進捗全体に占める割合
 
@@ -35,64 +32,70 @@ def convert_video(
     find_tool(settings.engine)  # 長い切り出しの後ではなく、先に気づけるように
 
     info = probe_video(source)
+    duration = clip_duration(info, settings)
+    with tempfile.TemporaryDirectory(prefix="gifmaker-") as tmp:
+        gif = encode_gif(source, info, settings, settings.start, duration, Path(tmp), on_progress)
+        on_progress(1.0)  # 中止の最後の機会。保存した後に中止扱いにしない
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(gif, output)
+    return output
+
+
+def clip_duration(info: VideoInfo, settings: ConvertSettings) -> float:
+    """実際に切り出せる秒数。切り出せない範囲なら例外にする。"""
     if settings.start >= info.duration:
         raise InvalidInputError(
             f"開始時刻が動画の長さ（{info.duration:.1f}秒）を超えています。開始を早めてください。"
         )
     duration = min(settings.end, info.duration) - settings.start
-    total_frames = round(duration * settings.fps)
-    if total_frames < 2:
+    if round(duration * settings.fps) < 2:
         raise InvalidInputError("範囲が短すぎます。範囲を広げるか、fpsを上げてください。")
+    return duration
 
+
+def encode_gif(
+    source: Path,
+    info: VideoInfo,
+    settings: ConvertSettings,
+    start: float,
+    duration: float,
+    work: Path,
+    on_progress: Progress = lambda _: None,
+) -> Path:
+    """start から duration 秒を、作業フォルダ work の中でGIFにする。"""
+    total_frames = round(duration * settings.fps)
     # 入力より前に -ss / -t を置き、指定区間だけを読む
-    read_range = ["-ss", f"{settings.start:.3f}", "-t", f"{duration:.3f}", "-i", source]
+    read_range = ["-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", source]
     width = min(settings.width, info.width)
     shrink = f"fps={settings.fps},scale=iw*sar:ih,setsar=1,scale={width}:-1:flags=lanczos"
     # GIFの繰り返し指定は「追加で何回か」。1回だけ再生は -1
     repeat = {0: 0, 1: -1}.get(settings.loop, settings.loop - 1)
 
-    with tempfile.TemporaryDirectory(prefix="gifmaker-") as tmp:
-        work = Path(tmp)
-        if settings.engine == "gifski":
-            _ffmpeg(
-                [*read_range, "-vf", shrink, "-an", "frame%05d.png"],
-                work, total_frames, lambda p: on_progress(p * FRAMES_SHARE),
-            )
-            def read_progress(line: str) -> None:
-                if done := re.search(r"Frame (\d+) / (\d+)", line):
-                    share = int(done[1]) / int(done[2])
-                    on_progress(FRAMES_SHARE + share * (1 - FRAMES_SHARE))
+    if settings.engine == "ffmpeg":
+        palette = "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a"
+        run_ffmpeg(
+            [*read_range, "-vf", f"{shrink},{palette}", "-an", "-loop", repeat, "out.gif"],
+            work, total_frames, on_progress,
+        )
+        return work / "out.gif"
 
-            # コマが多いとWindowsのコマンド長の上限を超えるので、展開はgifskiに任せる
-            run_tool(
-                "gifski",
-                ["--fps", f"{settings.fps:g}", "--quality", settings.quality,
-                 "--width", width,  # 省くと約800x600に縮められる
-                 f"--repeat={repeat}", "-o", "out.gif", "frame*.png"],
-                cwd=work,
-                on_line=read_progress,
-            )
-        else:
-            palette = "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a"
-            _ffmpeg(
-                [*read_range, "-vf", f"{shrink},{palette}", "-an", "-loop", repeat, "out.gif"],
-                work, total_frames, on_progress,
-            )
-        output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(work / "out.gif", output)
-    on_progress(1.0)
-    return output
+    run_ffmpeg(
+        [*read_range, "-vf", shrink, "-an", "frame%05d.png"],
+        work, total_frames, lambda p: on_progress(p * FRAMES_SHARE),
+    )
 
-
-def _ffmpeg(args: list, work: Path, total_frames: int, on_progress: Progress) -> None:
     def read_progress(line: str) -> None:
-        key, _, value = line.partition("=")
-        if key == "frame" and value.strip().isdigit():
-            on_progress(min(int(value) / total_frames, 1.0))
+        if done := re.search(r"Frame (\d+) / (\d+)", line):
+            share = int(done[1]) / int(done[2])
+            on_progress(FRAMES_SHARE + share * (1 - FRAMES_SHARE))
 
+    # コマが多いとWindowsのコマンド長の上限を超えるので、展開はgifskiに任せる
     run_tool(
-        "ffmpeg",
-        ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", *args],
+        "gifski",
+        ["--fps", f"{settings.fps:g}", "--quality", settings.quality,
+         "--width", width,  # 省くと約800x600に縮められる
+         f"--repeat={repeat}", "-o", "out.gif", "frame*.png"],
         cwd=work,
         on_line=read_progress,
     )
+    return work / "out.gif"

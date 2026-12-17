@@ -25,6 +25,16 @@ def _ratio(value: str | None) -> Fraction:
         return Fraction(0)
 
 
+def _last_timestamp(path: Path) -> str:
+    """長さの情報が無い動画（ブラウザの画面録画など）は、最後のコマの時刻を長さとみなす。"""
+    output = run_tool(
+        "ffprobe",
+        ["-v", "quiet", "-select_streams", "V:0", "-show_entries", "packet=pts_time",
+         "-of", "csv=p=0", "-i", path],
+    )
+    return output.split()[-1].strip(",")
+
+
 def probe_video(path: Path) -> VideoInfo:
     path = Path(path).resolve()
     if not path.is_file():
@@ -37,7 +47,9 @@ def probe_video(path: Path) -> VideoInfo:
         )
         data = json.loads(output)
         stream = data["streams"][0]
-        duration = float(stream.get("duration") or data["format"]["duration"])
+        duration = float(
+            stream.get("duration") or data["format"].get("duration") or _last_timestamp(path)
+        )
         width, height = int(stream["width"]), int(stream["height"])
     except (ToolFailedError, ValueError, KeyError, IndexError) as e:
         raise InvalidInputError(

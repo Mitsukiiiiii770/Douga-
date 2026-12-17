@@ -40,3 +40,9 @@ def test_not_a_video(tmp_path):
         probe_video(bad)
     with pytest.raises(InvalidInputError, match="見つかりません"):
         probe_video(tmp_path / "none.mp4")
+
+
+def test_screen_recording_without_length(clip, ffmpeg, tmp_path):
+    src = tmp_path / "recording.webm"
+    ffmpeg("-i", clip, "-t", 2, "-vf", "scale=160:-2", "-an", "-live", 1, src)
+    assert probe_video(src).duration == pytest.approx(2, abs=0.1)

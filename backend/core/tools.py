@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .errors import ToolFailedError, ToolNotFoundError
 
+Progress = Callable[[float], None]  # 0.0〜1.0
+
 TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
 
 INSTALL_HINTS = {
@@ -54,7 +56,8 @@ def run_tool(
 ) -> str:
     """ツールを実行し、標準出力と標準エラーをまとめた末尾200行を返す。
 
-    on_line には出力を1行ずつ渡す（進捗の読み取り用）。
+    on_line には出力を1行ずつ渡す（進捗の読み取り用）。on_line が例外を出すと、
+    ツールを止めてからその例外を伝える（中止はこれで行う）。
     """
     command = [str(find_tool(name)), *map(str, args)]
     tail: deque[str] = deque(maxlen=200)
@@ -84,3 +87,21 @@ def run_tool(
             f"別の範囲や別のファイルで試してください。\n詳細:\n{detail}"
         )
     return "\n".join(tail)
+
+
+def run_ffmpeg(
+    args: Sequence, cwd: Path, total_frames: int, on_progress: Progress = lambda _: None
+) -> None:
+    """ffmpegを実行し、total_frames に対する割合で進捗を知らせる。"""
+
+    def read_progress(line: str) -> None:
+        key, _, value = line.partition("=")
+        if key == "frame" and value.strip().isdigit():
+            on_progress(min(int(value) / max(total_frames, 1), 1.0))
+
+    run_tool(
+        "ffmpeg",
+        ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", *args],
+        cwd=cwd,
+        on_line=read_progress,
+    )
