@@ -1,7 +1,7 @@
 # 依頼: Douga に「GIF」タブを追加する
 
 Douga に、ダウンロードした動画から GIF を作る機能を足してください。
-編集画面と変換の中身は、別プロジェクトの **gifmaker** が持っています。Douga はその配布物を取り込んで動かし、新しい版が出たら更新します。**gifmaker の機能を Douga 側に書き直さないでください**（書き直すと、gifmaker の更新が届かなくなります）。
+編集画面と変換の中身は、別プロジェクトの **gifmaker** が持っています（ソースは、このリポジトリの `gifmaker` ブランチに置きます。履歴は Douga とつながっていません）。Douga はその配布物を取り込んで動かし、新しい版が出たら更新します。**gifmaker の機能を Douga 側に書き直さないでください**（書き直すと、gifmaker の更新が届かなくなります）。
 
 下のコードは、Douga の写し（コミット `0a5ded2`、Electron 33）に組み込んで、取り込み・変換・更新・終了まで動くことを確かめたものです。今のコードと違うところがあれば、今のコードに合わせてください。
 
@@ -16,7 +16,8 @@ Douga に、ダウンロードした動画から GIF を作る機能を足して
 ## 仕組み
 
 ```
-取得元（GitHub の Releases）            Douga
+取得元（このリポジトリの Release          Douga
+  「gifmaker-latest」）
   latest.json  ── 版・SHA-256・変更点 ──▶ gifmaker.js が確認
   gifmaker-x.y.z-win32-x64.zip ─────────▶ userData/gifmaker/versions/x.y.z に展開
                                            │ 起動（標準入出力で JSON をやり取り）
@@ -55,6 +56,8 @@ Douga に、ダウンロードした動画から GIF を作る機能を足して
 ## 守ること
 
 - **自動更新に注意。** 手元のフォルダを直しただけでは、次の自動更新で `app/src` ごと元に戻ります。変更は配布用のブランチ（`v1`）に入る必要があります
+- **`gifmaker` ブランチを `v1` や `main` に混ぜない。** 中身は別のアプリです。Douga 側の変更は、いつもどおり Douga のブランチに入れてください
+- **`gifmaker-latest` の Release と `gifmaker-v…` のタグを消さない・「最新」にしない。** インストーラ版の Douga は「最新の Release」を自分の更新として読むので、入れ替わると Douga の更新が止まります
 - 取り込んだ物は `userData/gifmaker` に置く。`app/` の下に置くと、ソースの更新で消えたり、控え（`versions/`）に入ったりします
 - 落としたものをそのまま実行するので、`trusted-hosts.js` の確認・SHA-256 の照合・`zip.js` の不正なパスの確認を外さない
 - 起動は引数の配列で渡し、`shell: true` は使わない。`detached: true` も外さない（外すと、Douga を閉じた瞬間に Windows が道連れで止め、作業ファイルが残ります）
@@ -65,7 +68,7 @@ Douga に、ダウンロードした動画から GIF を作る機能を足して
 
 - `app.js` には、起動時の更新確認（`setTimeout(…, 3000)`）と `announceUpdate` が同じ内容で 3 回書かれています（上のコミットの時点）。GIF の確認はそこに混ぜず、`gif.js` の側で行います。重複そのものを直すかは、この依頼とは分けて私に聞いてください
 - Windows では、`engine`・`fallback`・`queue` のテストが元から失敗します（テスト用の `.py` を直接起動できないため）。今回の変更のせいかどうかは、変更前の結果と比べて判断してください
-- gifmaker の配布物がまだ公開されていないと、確認は「配布物が見つかりません」になります。その場合は、`latest.json` と ZIP を入れた手元のフォルダを「GIF 機能の取得元」に書けば試せます
+- `gifmaker-latest` の Release がまだ無いと、確認は「配布物が見つかりません」になります。その場合は、`latest.json` と ZIP を入れた手元のフォルダを「GIF 機能の取得元」に書けば試せます
 
 ---
 
@@ -144,7 +147,7 @@ gifmaker.events.on('saved', ({ name }) => {
 
 ```js
   // GIF 機能の取得元。「所有者/リポジトリ」か、手元のフォルダ
-  gifmakerSource: 'Mitsukiiiiii770/gifmaker',
+  gifmakerSource: 'Mitsukiiiiii770/Douga-',
 ```
 
 ### `app/src/preload/index.js`（`douga` に足す）

@@ -165,8 +165,8 @@ const errorOf = async (promise) => {
       return Object.assign(new EventEmitter(), { setTimeout() {}, destroy() {} });
     }
   };
-  const base = 'https://github.com/someone/gifmaker/releases/latest/download/latest.json';
-  settings.set({ gifmakerSource: 'someone/gifmaker' });
+  const base = 'https://github.com/someone/Douga-/releases/download/gifmaker-latest/latest.json';
+  settings.set({ gifmakerSource: 'someone/Douga-' });
   check('まだ公開されていない', (await errorOf(gifmaker.check())).includes('公開されていない'));
   replies[base] = { status: 302, location: 'https://example.com/latest.json' };
   check('GitHub の外へは飛ばない', (await errorOf(gifmaker.check())).includes('example.com'));

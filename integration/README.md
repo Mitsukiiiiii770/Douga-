@@ -3,18 +3,31 @@
 gifmakerは、Douga（Electronのアプリ）の中でも動く。Dougaは下の配布物を取り込み、新しい版が出たら更新する。
 Douga側の導入の依頼文は [douga/PROMPT.md](douga/PROMPT.md)。
 
+## 置き場所
+
+ソースは、Dougaのリポジトリ（`Mitsukiiiiii770/Douga-`）の `gifmaker` ブランチに置く。Dougaのソースとは履歴が
+つながっていない別物なので、`main` や `v1` に混ぜない。送るときは、必ず送り先のブランチ名を書く。
+
+| もの | 名前 | 理由 |
+|---|---|---|
+| ブランチ | `gifmaker` | Dougaの自動更新は `v1` だけを見るので、影響しない |
+| 版ごとの印（タグ） | `gifmaker-v1.0.1` | `v1.0.1` の形は、Dougaのインストーラの公開に使われている |
+| 配布物のRelease | `gifmaker-latest`（プレリリース） | 「最新のRelease」は、インストーラ版のDougaが自分の更新として読む。そこに入ってはいけない |
+
+配布物（約21MB）はブランチに入れない。版を出すたびにリポジトリが重くなる。
+
 ## 新しい版を出す手順
 
 1. `backend/version.py` の `VERSION` と `pyproject.toml` の `version` を上げ、`uv lock` を実行する
 2. `CHANGELOG.md` に `## 1.0.1 - 日付` と、変わった点を `- ` で書く（Dougaの更新の案内にそのまま出る）
-3. `uv run pytest` を通し、mainに入れてpushする
-4. `git tag v1.0.1` → `git push origin v1.0.1`
+3. `uv run pytest` を通してcommitし、`git push origin HEAD:gifmaker` で送る
+4. `git tag gifmaker-v1.0.1` → `git push origin gifmaker-v1.0.1`
 
-4を行うと、GitHub Actionsが配布物を作ってReleaseに載せる。Dougaは次の確認でそれを見つける。
+4を行うと、GitHub Actionsが配布物を作って `gifmaker-latest` に載せる。Dougaは次の確認でそれを見つける。
 手元で作るだけなら `uv run python scripts/release.py`（`release/` にできる）。そのフォルダを、Dougaの設定
 「GIF 機能の取得元」に書けば、GitHubに載せる前に試せる。
 
-リポジトリは公開にしておく（Dougaは、鍵なしで取れる配布用のURLだけを使う）。
+リポジトリは公開にしておく（GIF機能は、鍵なしで取れる配布用のURLだけを使う）。
 
 ## 約束（protocol 1）
 

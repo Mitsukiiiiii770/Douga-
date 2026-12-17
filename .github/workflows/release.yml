@@ -1,13 +1,19 @@
-# 「v1.0.1」のような印（タグ）が付いたら、配布物を作ってReleaseに載せる。
-# Dougaはここに載った latest.json を見て、新しい版を見つける。
-name: Release
+# 「gifmaker-v1.0.1」のような印（タグ）が付いたら、配布物を作ってReleaseに載せる。
+#
+# このソースは、Dougaのリポジトリの gifmaker ブランチに置いている。Dougaと混ざらないよう、次を守る。
+#   - 印は gifmaker-v で始める。v で始めると、Dougaのインストーラの公開と紛らわしい
+#   - Releaseは「プレリリース」にする。インストーラ版のDougaは「最新のRelease」を自分の更新として
+#     読むので、ここに載せた物が最新になると、Dougaの更新が止まる
+name: gifmaker release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['gifmaker-v*']
 
 permissions:
   contents: write
+
+concurrency: gifmaker-release
 
 jobs:
   release:
@@ -27,15 +33,24 @@ jobs:
         run: |
           uv sync --frozen
           version=$(uv run python -c "from backend.version import VERSION; print(VERSION)" | tr -d '\r')
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "gifmaker-v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::印 $GITHUB_REF_NAME と backend/version.py の $version が違います"
             exit 1
           fi
           uv run python scripts/release.py
 
-      # 先に下書きとして全部を載せてから公開されるので、途中の状態がDougaに見えることはない
+      # Dougaがいつも同じURLで最新版を見つけられるよう、1つのReleaseを使い回す。
+      # 案内（latest.json）は最後に差し替える。先に替えると、まだ無いZIPを指してしまう
       - name: Releaseに載せる
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes --latest
+          SHELF: gifmaker-latest
+        run: |
+          if ! gh release view "$SHELF" > /dev/null 2>&1; then
+            gh release create "$SHELF" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "gifmaker（DougaのGIF機能）" \
+              --notes "DougaのGIF機能の配布物です。Dougaが自動で取り込みます。Douga本体ではありません。"
+          fi
+          gh release upload "$SHELF" release/*.zip --clobber
+          gh release upload "$SHELF" release/latest.json --clobber

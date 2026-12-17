@@ -28,6 +28,12 @@ const settings = require('./settings');
 const binaries = require('./binaries');
 const trusted = require('../shared/trusted-hosts');
 
+/**
+ * 配布物を載せている Release の印。いつも同じ場所に最新版がある。
+ * 「最新の Release」は使わない。そこは Douga 自身のインストーラの更新が使っている。
+ */
+const RELEASE_TAG = 'gifmaker-latest';
+
 /** 話せる約束の版。配布物の protocol がこれと違えば取り込まない */
 const PROTOCOL = 1;
 const PLATFORM = 'win32-x64';
@@ -121,7 +127,7 @@ function source() {
   const value = String(settings.get().gifmakerSource || '').trim();
   if (/^[\w.-]+\/[\w.-]+$/.test(value)) {
     // API ではなく配布用の URL を使う。API の回数制限（1 時間 60 回）を使わずに済む
-    return { url: `https://github.com/${value}/releases/latest/download/` };
+    return { url: `https://github.com/${value}/releases/download/${RELEASE_TAG}/` };
   }
   if (value && path.isAbsolute(value)) return { dir: value };
   throw new GifmakerError('GIF 機能の取得元が設定されていません。設定の「GIF 機能の取得元」を確認してください。');
