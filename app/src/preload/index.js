@@ -132,6 +132,8 @@ contextBridge.exposeInMainWorld('douga', {
     onOpenTab: listen('browse:open-tab'),
     // 新しいタブの開き方。判断は共通のものを使う
     newTab: (payload) => newTabShared.normalize(payload),
+    // その押し方は「新しいタブで開きたい」か
+    newTabClick: (event) => newTabShared.fromClick(event),
     focusNewTab: (disposition, setting) => newTabShared.shouldFocus(disposition, setting),
     // 裏のタブをどう扱うか
     tabModes: () => backgroundTabs.MODES,
@@ -145,6 +147,9 @@ contextBridge.exposeInMainWorld('douga', {
     // 裏のタブで動画を動かさないでおくための文
     // 動画を浮かせる（ピクチャインピクチャ）
     pipScript: () => pip.SCRIPT,
+    // 浮かせた窓に出す送り・戻し
+    pipControls: (seconds) => pip.controlScript(seconds),
+    pipSkip: (all) => pip.skipFrom(all),
     pipNotice: (result) => pip.noticeFor(result),
     holdScript: () => mediaHold.HOLD,
     releaseScript: () => mediaHold.RELEASE,

@@ -20,6 +20,7 @@ const argOf = (head) => {
 
 const SESSION = argOf('--probe-session=');
 const SETTINGS = argOf('--probe-settings=') || {};
+const BOOKMARKS = argOf('--probe-bookmarks=') || [];
 
 /** 聞かれた窓口ごとの答え。知らないものは null */
 function answerFor(channel) {
@@ -36,7 +37,8 @@ function answerFor(channel) {
   if (name === 'update:patches') return { dir: '', items: [] };
   if (name === 'home:layout' || name === 'home:types' || name === 'job:list') return [];
   if (name === 'home:data') return {};
-  if (name === 'browse:bookmarks' || name === 'browse:history') return [];
+  if (name === 'browse:bookmarks') return BOOKMARKS;
+  if (name === 'browse:history') return [];
   if (name === 'password:list') return [];
   if (name === 'password:available') return false;
   if (name === 'gifclip:choices') {

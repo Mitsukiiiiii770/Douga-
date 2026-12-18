@@ -423,6 +423,14 @@
             <span>裏で開いたタブ</span>
             <select id="background-tabs"></select>
           </label>
+          <label class="field">
+            <span>浮かせた窓の送り・戻し（秒）</span>
+            <input type="number" id="pip-skip" min="1" max="300" step="1" />
+            <small class="muted">
+              「浮かせる」(Ctrl+Shift+P) で出した小窓に、この秒数の送り・戻しが出ます。
+              前後の動画への移動は、サイトが用意していればそのまま出ます
+            </small>
+          </label>
           <label class="check">
             <input type="checkbox" id="tab-preview" />
             <span>タブに標準を合わせたら、小窓で中身を見せる</span>

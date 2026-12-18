@@ -107,6 +107,8 @@ const DEFAULTS = {
   tabPreviewLive: true,
   // その小窓を見ている間に、まだ読み込んでいないタブを読み込むか
   tabPreviewLoads: false,
+  // 浮かせた窓の送り・戻しの秒数
+  pipSkipSeconds: 10,
   // 上の帯の大きさ。normal / small / tiny
   topSize: 'normal',
   // 上のタブの並び。覚えていない名前は後ろに付く

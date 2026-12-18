@@ -85,6 +85,27 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
   check('戻したら、浮いていない', doc.pictureInPictureElement === null);
   check('戻すときは、浮かせ直さない', floating.asked === false);
 
+  group('送り・戻しの秒数');
+  check('既定は 10 秒', pip.skipFrom({}) === 10);
+  check('何も渡されなくても落ちない', pip.skipFrom(null) === 10);
+  check('選んだ秒数を使う', pip.skipFrom({ pipSkipSeconds: 30 }) === 30);
+  check('文字で来ても数にする', pip.skipFrom({ pipSkipSeconds: '15' }) === 15);
+  check('0 以下は 1 秒まで', pip.skipFrom({ pipSkipSeconds: 0 }) === 1);
+  check('長すぎる指定は 300 秒まで', pip.skipFrom({ pipSkipSeconds: 99999 }) === 300);
+  check('数でなければ既定', pip.skipFrom({ pipSkipSeconds: 'あ' }) === 10);
+  check('小数は丸める', pip.skipFrom({ pipSkipSeconds: 7.6 }) === 8);
+
+  group('浮かせた窓に出すボタン');
+  const control = pip.controlScript(20);
+  check('選んだ秒数が入る', control.includes('20'), '窓から秒数を言われなければ、この秒数で動く');
+  check('送りと戻しを付ける', control.includes('seekbackward') && control.includes('seekforward'));
+  check(
+    '前後の動画には触らない',
+    !control.includes('nexttrack') && !control.includes('previoustrack'),
+    'サイトごとに意味が違うので、サイトが用意したものをそのまま使う'
+  );
+  check('おかしな秒数でも文は作れる', pip.controlScript('あ').includes('10'));
+
   group('人に見せる言葉');
   check('うまくいったら何も言わない', pip.noticeFor('ok') === '');
   check('戻したときも何も言わない', pip.noticeFor('closed') === '');

@@ -26,6 +26,15 @@ const tab = require('../src/shared/new-tab');
     '利用者が裏でと言って押したものを表に出すと、指示を無視したことになる'
   );
 
+  group('押し方');
+  check('Ctrl＋クリックは新しいタブ', tab.fromClick({ ctrlKey: true }) === true);
+  check('Mac の ⌘ も同じ', tab.fromClick({ metaKey: true }) === true);
+  check('中ボタンも同じ', tab.fromClick({ button: 1 }) === true);
+  check('ふつうのクリックは今のタブ', tab.fromClick({ button: 0 }) === false);
+  check('右ボタンは新しいタブにしない', tab.fromClick({ button: 2 }) === false);
+  check('Shift だけでは変えない', tab.fromClick({ shiftKey: true }) === false, '別窓の意味で使う人もいる');
+  check('null でも落ちない', tab.fromClick(null) === false);
+
   group('画面へ渡す形');
   check('URL と押し方を取り出す', (() => {
     const got = tab.normalize({ url: 'https://a.example/', disposition: 'background-tab' });

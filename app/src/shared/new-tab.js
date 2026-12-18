@@ -32,4 +32,17 @@ function normalize(payload) {
   return { url: String(payload.url), disposition: String(payload.disposition || '') };
 }
 
-module.exports = { BACKGROUND, shouldFocus, normalize };
+/**
+ * その押し方は「新しいタブで開きたい」か。
+ *
+ * どのブラウザでも Ctrl（Mac なら ⌘）＋クリックと中ボタンが同じ意味なので、
+ * ブックマークでも履歴でも同じ押し方で開けるようにする。
+ *
+ * @param {{ctrlKey?: boolean, metaKey?: boolean, button?: number, shiftKey?: boolean}} event
+ */
+function fromClick(event) {
+  if (!event) return false;
+  return !!event.ctrlKey || !!event.metaKey || event.button === 1;
+}
+
+module.exports = { BACKGROUND, shouldFocus, normalize, fromClick };

@@ -781,6 +781,8 @@ async function loadSettings() {
   fillTopSizes(api.settings.topSize(s));
   applyTopSize(api.settings.topSize(s));
   applyTabOrder(s.tabOrder);
+  $('pip-skip').value = api.browse.pipSkip(s);
+  browseState.pipSkip = api.browse.pipSkip(s);
   $('tab-preview').checked = s.tabPreview !== false;
   $('tab-preview-live').checked = s.tabPreviewLive !== false;
   $('tab-preview-loads').checked = s.tabPreviewLoads === true;
@@ -1050,7 +1052,8 @@ const browseState = {
   tabMode: 'muted',
   tabPreview: true,
   tabPreviewLive: true,
-  tabPreviewLoads: false
+  tabPreviewLoads: false,
+  pipSkip: 10
 };
 
 /**
@@ -1583,6 +1586,7 @@ async function initBrowse() {
     browseState.focusNewTab = cfg.focusNewTab === true;
     browseState.tabMode = api.browse.tabMode(cfg);
     browseState.tabPreview = cfg.tabPreview !== false;
+    browseState.pipSkip = api.browse.pipSkip(cfg);
     browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
     browseState.restoreTabs = cfg.restoreTabs === true;
@@ -1672,8 +1676,10 @@ function sayInBrowse(text) {
 function popOut() {
   const tab = activeTab;
   if (!tab || !tab.ready) return;
-  // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
   try {
+    // 先に、浮かせた窓に出す送り・戻しのボタンを用意しておく
+    tab.view.executeJavaScript(api.browse.pipControls(browseState.pipSkip)).catch(() => {});
+    // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
     tab.view
       .executeJavaScript(api.browse.pipScript(), true)
       .then((got) => sayInBrowse(api.browse.pipNotice(got)))
@@ -1824,11 +1830,34 @@ async function renderBrowsePanel() {
     const box = document.createElement('div');
     box.appendChild(textNode('strong', entry.title || entry.url, 'entry-title'));
     box.appendChild(textNode('span', entry.url, 'muted entry-url'));
-    box.addEventListener('click', () => {
-      navigateBrowse(entry.url);
+    box.title = `${entry.url}\n（Ctrl＋クリック・中ボタンで新しいタブ）`;
+    const open = (event) => {
+      // ブラウザと同じ押し方で、新しいタブにも開ける
+      if (api.browse.newTabClick(event)) {
+        createTab({ url: entry.url });
+      } else {
+        navigateBrowse(entry.url);
+      }
       closeBrowsePanel();
+    };
+    box.addEventListener('click', open);
+    box.addEventListener('auxclick', (event) => {
+      // 中ボタンは click にならないので別に拾う
+      if (event.button !== 1) return;
+      event.preventDefault();
+      open(event);
     });
     item.appendChild(box);
+
+    // 押し方を知らなくても開けるように、ボタンも出しておく
+    const another = textNode('button', '別タブ', 'ghost entry-newtab');
+    another.title = '新しいタブで開く';
+    another.addEventListener('click', (event) => {
+      event.stopPropagation();
+      createTab({ url: entry.url });
+      closeBrowsePanel();
+    });
+    item.appendChild(another);
 
     const remove = textNode('button', '×', 'ghost entry-remove');
     remove.title = panelMode === 'history' ? '履歴から消す' : 'ブックマークから外す';
@@ -1956,10 +1985,10 @@ async function renderBookmarkBar() {
   marks.forEach((mark, index) => {
     const title = mark.title || mark.url;
     const item = textNode('button', title.length > 22 ? `${title.slice(0, 21)}…` : title, 'bookmark-chip');
-    item.title = `${title}\n${mark.url}\n（ドラッグで並べ替え）`;
+    item.title = `${title}\n${mark.url}\n（ドラッグで並べ替え／Ctrl＋クリック・中ボタンで新しいタブ）`;
     wireDrag(item, index, (from, to) => moveBookmarkTo(marks, from, to));
     const open = (event) => {
-      if (event.ctrlKey || event.metaKey || event.button === 1) createTab({ url: mark.url });
+      if (api.browse.newTabClick(event)) createTab({ url: mark.url });
       else navigateBrowse(mark.url);
     };
     item.addEventListener('click', open);
@@ -3408,6 +3437,13 @@ $('tab-preview').addEventListener('change', async (event) => {
   browseState.tabPreview = event.target.checked;
   if (!event.target.checked) hideTabCard();
   await api.settings.set({ tabPreview: event.target.checked });
+});
+
+$('pip-skip').addEventListener('change', async (event) => {
+  const seconds = api.browse.pipSkip({ pipSkipSeconds: event.target.value });
+  event.target.value = seconds;
+  browseState.pipSkip = seconds;
+  await api.settings.set({ pipSkipSeconds: seconds });
 });
 
 $('tab-preview-live').addEventListener('change', async (event) => {

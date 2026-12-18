@@ -37,6 +37,7 @@ app.whenReady().then(async () => {
       additionalArguments: [
         `--probe-settings=${argOf('--settings=')}`,
         `--probe-session=${argOf('--session=')}`,
+        `--probe-bookmarks=${argOf('--bookmarks=') || '[]'}`,
       ],
     },
   });

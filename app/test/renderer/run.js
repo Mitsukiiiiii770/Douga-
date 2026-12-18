@@ -37,7 +37,7 @@ function check(name, condition, detail) {
 }
 
 /** 画面を 1 つ開いて、タブの様子を読む */
-function openCase({ settings, session, then, extra, steps }) {
+function openCase({ settings, session, then, extra, steps, bookmarks }) {
   const args = [
     CASE,
     '--no-sandbox',
@@ -45,6 +45,7 @@ function openCase({ settings, session, then, extra, steps }) {
     `--settings=${JSON.stringify(settings)}`,
     `--session=${JSON.stringify(session)}`,
   ];
+  if (bookmarks) args.push(`--bookmarks=${JSON.stringify(bookmarks)}`);
   if (then) args.push(`--then=${then}`);
   if (extra) args.push(`--extra=${extra}`);
   for (const step of steps || []) args.push(`--step=${step}`);
@@ -276,6 +277,48 @@ check(
 check('裏へ回しても進み続ける', away && later && later.time > away.time, [away, later]);
 check('裏へ回しても音は消さない', away && away.muted === false, away);
 
+group('浮かせた窓の送り・戻し');
+// 窓のボタンは Chromium が出すので、ここでは「登録された動きが本当に
+// 動画を動かすか」を直に呼んで確かめる。登録を見張ってから浮かせる
+const seek = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5, pipSkipSeconds: 5 },
+  session: { tabs: [{ url: videoPage() }, { url: 'https://example.com/two' }], activeIndex: 0 },
+  extra:
+    '(async () => {' +
+    '  const view = browseTabs[0].view;' +
+    '  const ask = (js) => view.executeJavaScript(js);' +
+    '  const wait = (ms) => new Promise((r) => setTimeout(r, ms));' +
+    // 何が登録されるかを控えておく
+    '  await ask("(() => { window.__acts = {};" +' +
+    '    " const real = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);" +' +
+    '    " navigator.mediaSession.setActionHandler = (name, fn) => {" +' +
+    '    "   window.__acts[name] = fn; return real(name, fn); }; })()");' +
+    '  document.getElementById("browse-pip").click();' +
+    '  await wait(1500);' +
+    '  const names = JSON.parse(await ask("JSON.stringify(Object.keys(window.__acts || {}))"));' +
+    '  await ask("document.getElementById(\'v\').pause(); document.getElementById(\'v\').currentTime = 10");' +
+    '  await ask("window.__acts.seekforward && window.__acts.seekforward({})");' +
+    '  const ahead = await ask("document.getElementById(\'v\').currentTime");' +
+    '  await ask("window.__acts.seekbackward && window.__acts.seekbackward({})");' +
+    '  const back = await ask("document.getElementById(\'v\').currentTime");' +
+    '  await ask("window.__acts.seekforward && window.__acts.seekforward({seekOffset: 1})");' +
+    '  const little = await ask("document.getElementById(\'v\').currentTime");' +
+    '  return JSON.stringify({ names, ahead, back, little });' +
+    '})()',
+});
+const acts = seek.extra || {};
+check('送りを登録する', (acts.names || []).includes('seekforward'), acts.names);
+check('戻しも登録する', (acts.names || []).includes('seekbackward'), acts.names);
+check(
+  '前後の動画には触らない',
+  !(acts.names || []).includes('nexttrack'),
+  'サイトごとに意味が違うので、サイトが用意したものをそのまま使う',
+);
+check('送ると、その秒数だけ進む', acts.ahead === 15, acts);
+check('戻すと、その秒数だけ戻る', acts.back === 10, acts);
+check('窓から秒数を言われたら、そちらに従う', acts.little === 11, acts);
+
+
 group('ページが自分で絵を出しているとき');
 // og:image を出しているページ。一度も表に出していないタブでも絵が出るはず
 const POSTER =
@@ -297,6 +340,25 @@ check(
   told.extra,
 );
 check('ページの説明を出す', told.extra && told.extra.text === 'このページの説明', told.extra);
+
+group('ブックマークから新しいタブで開く');
+const marks = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5, showBookmarkBar: true },
+  session: { tabs: [{ url: 'https://example.com/one' }], activeIndex: 0 },
+  bookmarks: [{ url: 'https://example.net/two', title: 'ふたつめ' }],
+  then: "showTab('browse');openBrowsePanel('bookmarks')",
+  steps: ["document.querySelector('#browse-panel-list .entry-newtab').click()"],
+  extra:
+    "JSON.stringify({ rows: document.querySelectorAll('#browse-panel-list li').length," +
+    "  hasButton: !!document.querySelector('#browse-panel-list .entry-newtab')," +
+    "  count: browseTabs.length," +
+    "  last: browseTabs[browseTabs.length - 1].url })",
+});
+check('一覧に出る', marks.extra && marks.extra.rows === 1, marks.extra);
+check('「別タブ」のボタンがある', marks.extra && marks.extra.hasButton === true, marks.extra);
+const pressed = (marks.step || [])[0];
+check('押すとタブが増える', pressed && pressed.count === 2, pressed);
+check('そこが開く', pressed && pressed.last === 'https://example.net/two', pressed);
 
 group('上の帯');
 const top = openCase({

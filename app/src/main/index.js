@@ -261,14 +261,20 @@ function runMenuAction(contents, item, params) {
     case 'bookmark':
       send('browse:menu', { action: item.id });
       break;
-    case 'pip':
+    case 'pip': {
       // 右クリックした枠の中で動かす。埋め込みの動画も浮かせられるように。
+      const where = params.frame || contents;
+      // 先に、浮かせた窓に出すボタンを用意しておく
+      where
+        .executeJavaScript(pip.controlScript(settings.get().pipSkipSeconds))
+        .catch(() => {});
       // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
-      (params.frame || contents).executeJavaScript(pip.SCRIPT, true).then(
+      where.executeJavaScript(pip.SCRIPT, true).then(
         (got) => send('browse:menu', { action: 'pip-done', value: got }),
         () => send('browse:menu', { action: 'pip-done', value: 'ng:' })
       );
       break;
+    }
     case 'back':
       back.goBack();
       break;
