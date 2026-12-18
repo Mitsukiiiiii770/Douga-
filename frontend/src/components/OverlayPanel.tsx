@@ -59,7 +59,7 @@ export default function OverlayPanel({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">重ねる画像</strong>
+        <span className="grow" />
         <span className="muted">全体 {clock(total)} の中で指定します</span>
         <input
           ref={picker}

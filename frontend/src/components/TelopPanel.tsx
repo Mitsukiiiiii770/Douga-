@@ -40,7 +40,7 @@ export default function TelopPanel({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">テロップ</strong>
+        <span className="grow" />
         <span className="muted">全体 {clock(total)} の中で指定します</span>
         <button onClick={add} disabled={!total}>
           足す

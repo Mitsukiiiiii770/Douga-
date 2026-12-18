@@ -96,7 +96,7 @@ export default function AudioPanel({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">重ねる音</strong>
+        <span className="grow" />
         <span className="muted">全体 {clock(total)} の中で指定します</span>
         <input ref={picker} type="file" accept="audio/*" multiple hidden
           onChange={(e) => take(e.target.files)} />

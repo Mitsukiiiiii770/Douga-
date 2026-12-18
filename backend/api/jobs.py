@@ -47,6 +47,8 @@ class Workspace:
 
     output_dir: Path
     sources: dict[str, Path] = field(default_factory=dict)
+    # 調べた結果の控え。state は何度も呼ばれるので、毎回 ffprobe を動かさない
+    details: dict[str, dict] = field(default_factory=dict)
     job: Job | None = None
     _cancel: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)

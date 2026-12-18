@@ -256,3 +256,25 @@ def test_音でないものは断る(client, samples):
     answer = client.post("/api/sound", json={"name": "うそ.mp3", "data": data})
     assert answer.status_code == 400
     assert "音として読めませんでした" in answer.json()["detail"]
+
+
+def test_状態にも長さと大きさが入る(client, samples):
+    """画面はここから拾う。名前だけ返すと、長さが分からず全部 NaN になる。"""
+    opened = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    listed = client.get("/api/state").json()["sources"]
+    assert len(listed) == 1
+    got = listed[0]
+    assert got["id"] == opened["id"]
+    for key in ("duration", "width", "height", "fps", "hasAudio"):
+        assert key in got, key
+    assert got["duration"] > 3
+    assert got["width"] == 640 and got["height"] == 360
+    assert got["hasAudio"] is True
+
+
+def test_音のある動画を音なしと言わない(client, samples):
+    client.post("/api/open", json={"path": str(samples["silent"])})
+    client.post("/api/open", json={"path": str(samples["sound"])})
+    listed = {item["name"]: item for item in client.get("/api/state").json()["sources"]}
+    assert listed["sound.mp4"]["hasAudio"] is True
+    assert listed["silent.mp4"]["hasAudio"] is False

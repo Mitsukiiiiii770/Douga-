@@ -33,8 +33,9 @@ def state(request: Request) -> dict:
     work = space(request)
     return {
         "outputDir": str(work.output_dir),
-        "sources": [{"id": token, "name": path.name, "path": str(path)}
-                    for token, path in work.sources.items()],
+        # 長さや大きさも返す。画面はここから拾うので、名前だけ返すと
+        # 長さが分からないまま組み立てが始まり、全部が NaN になる
+        "sources": [_describe(work, token) for token in work.sources],
         "job": work.job.as_dict() if work.job else None,
     }
 
@@ -44,17 +45,28 @@ def open_source(request: Request, body: dict) -> dict:
     work = space(request)
     try:
         source = work.open_file(Path(body.get("path", "")))
-        info = probe(source.path)
+        return _describe(work, source.id)
     except EditorError as e:
         raise HTTPException(400, str(e)) from e
-    return {
-        **source.as_dict(),
+
+
+def _describe(work: Workspace, token: str) -> dict:
+    """開いた動画の中身。一度調べたら控えておく。"""
+    if token in work.details:
+        return work.details[token]
+    path = work.source_path(token)
+    info = probe(path)
+    work.details[token] = {
+        "id": token,
+        "name": path.name,
+        "path": str(path),
         "duration": info.duration,
         "width": info.width,
         "height": info.height,
         "fps": info.fps,
         "hasAudio": info.has_audio,
     }
+    return work.details[token]
 
 
 @router.get("/source/{token}")

@@ -68,7 +68,7 @@ export default function MouthPanel({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">口パク</strong>
+        <span className="grow" />
         <span className="muted">閉じた口 → 開いた口 の順になるよう、名前を付けて選びます</span>
         <input ref={picker} type="file" accept="image/*" multiple hidden
           onChange={(e) => take(e.target.files)} />

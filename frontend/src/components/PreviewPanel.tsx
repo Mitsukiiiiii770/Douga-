@@ -39,7 +39,7 @@ export default function PreviewPanel({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">確かめる</strong>
+        <span className="grow" />
         <label className="muted">
           この位置から
           <input type="number" step={0.5} min={0} max={Math.max(total, 0)} value={at}

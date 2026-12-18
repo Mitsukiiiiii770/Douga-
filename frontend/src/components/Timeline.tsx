@@ -22,11 +22,11 @@ export default function Timeline({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">並び</strong>
+        <h2 className="grow">2. 並び</h2>
         <span className="muted">{clips.length} 個 ／ 全体 {clock(total)}</span>
       </div>
       {clips.length === 0 ? (
-        <p className="muted">まだ何も並んでいません。上で範囲を決めて「並べる」を押します。</p>
+        <p className="muted">まだ何も並んでいません。上の「まるごと並びに入れる」を押してください。</p>
       ) : (
         <ol className="clips">
           {clips.map((clip, index) => (

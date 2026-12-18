@@ -57,7 +57,7 @@ export default function ExportPanel({
   return (
     <section className="panel">
       <div className="row">
-        <strong className="grow">書き出し</strong>
+        <h2 className="grow">3. 書き出す</h2>
         <select
           value={current < 0 ? 0 : current}
           onChange={(e) => {
@@ -81,7 +81,11 @@ export default function ExportPanel({
             onChange={(e) => onSize({ ...size, fps: Number(e.target.value) })}
           />
         </label>
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+        <label className="muted grow">
+          名前
+          <input className="name" type="text" value={name}
+            onChange={(e) => setName(e.target.value)} />
+        </label>
         <button className="primary" onClick={start} disabled={!canStart || running}>
           書き出す
         </button>

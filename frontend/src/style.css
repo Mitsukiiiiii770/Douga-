@@ -104,3 +104,51 @@ input[type="color"] { width: 2.4em; height: 1.9em; padding: 1px; background: #22
 
 .voice { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
 .voice p { margin: 0; line-height: 1.6; }
+
+/* 進め方 */
+h2 { margin: 0 0 8px; font-size: 15px; }
+.howto {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  flex-wrap: wrap;
+}
+.howto li {
+  counter-increment: step;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.howto li::before { content: counter(step) ". "; }
+.howto li.now { color: var(--text); border-color: var(--accent); }
+.howto li.done { color: var(--muted); opacity: 0.6; }
+
+/* 畳んでおくもの */
+details.more, details.trim { margin-top: 8px; }
+details.more > summary,
+details.trim > summary {
+  padding: 9px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+details.more > summary:hover,
+details.trim > summary:hover { border-color: var(--accent); }
+details.more[open] > summary { border-radius: 10px 10px 0 0; border-bottom: none; }
+details.more[open] > summary + .panel { border-radius: 0 0 10px 10px; margin-top: 0; }
+details.trim { border: none; }
+details.trim > summary { background: transparent; }
+details.trim p, details.trim .row { margin-top: 8px; }
+.error.row { align-items: center; }
+
+/* 書き出す名前。数の欄より広く取る */
+label.grow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+input.name { flex: 1; width: auto; min-width: 8em; }
