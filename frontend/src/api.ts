@@ -81,6 +81,19 @@ export interface AudioItem {
   loop: boolean;
 }
 
+/** 口パク。絵は「閉じ → 開き」の順に並べる */
+export interface Mouth {
+  key: string;
+  images: string[];
+  previews: string[];
+  audio: number;
+  x: number;
+  y: number;
+  width: number;
+  anchor: Align;
+  opacity: number;
+}
+
 export interface Speaker {
   id: number;
   name: string;
@@ -114,6 +127,7 @@ export interface Build {
   telops: Omit<Telop, "key">[];
   overlays: Omit<Overlay, "key" | "name" | "preview">[];
   audio: Omit<AudioItem, "key" | "name">[];
+  mouths: Omit<Mouth, "key" | "previews">[];
   width: number;
   height: number;
   fps: number;

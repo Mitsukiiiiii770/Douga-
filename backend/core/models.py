@@ -11,6 +11,7 @@ from pathlib import Path
 
 from backend.core.errors import BadTimeline
 from backend.core.audio import MAX_AUDIO, AudioItem
+from backend.core.mouth import MouthSet
 from backend.core.overlay import ANCHORS, MAX_OVERLAYS, Overlay
 from backend.core.telop import ALIGNMENTS, MAX_TEXT, Telop
 
@@ -45,6 +46,7 @@ class Timeline:
     telops: list[Telop] = field(default_factory=list)
     overlays: list[Overlay] = field(default_factory=list)
     audio: list[AudioItem] = field(default_factory=list)
+    mouths: list[MouthSet] = field(default_factory=list)
     width: int = 1280
     height: int = 720
     fps: int = 30
@@ -82,6 +84,8 @@ def timeline_from(data: dict) -> Timeline:
         telops=telops,
         overlays=overlays,
         audio=audio,
+        mouths=[_mouth_from(raw, index, len(audio))
+                for index, raw in enumerate(data.get("mouths") or [])],
         width=_even(_number(data.get("width"), 1280, 16, MAX_SIZE, "横幅")),
         height=_even(_number(data.get("height"), 720, 16, MAX_SIZE, "縦幅")),
         fps=int(_number(data.get("fps"), 30, 1, MAX_FPS, "1 秒あたりの枚数")),
@@ -196,6 +200,39 @@ def _audio_from(raw: dict, index: int) -> AudioItem:
         fade_in=_number(raw.get("fadeIn"), 0.0, 0.0, 60.0, f"{where}の入りの長さ"),
         fade_out=_number(raw.get("fadeOut"), 0.0, 0.0, 60.0, f"{where}の終わりの長さ"),
         loop=bool(raw.get("loop")),
+    )
+
+
+def _mouth_from(raw: dict, index: int, audio_count: int) -> MouthSet:
+    """1 人ぶんの口パク。
+
+    絵は「閉じ → 開き」の順。2 枚なら閉じ／開き、5 枚なら開き具合が 4 段階。
+    """
+    where = f"{index + 1} 人目の口パク"
+    if not isinstance(raw, dict):
+        raise BadTimeline(f"{where}が読み取れません。")
+    images = [str(x) for x in (raw.get("images") or []) if str(x).strip()]
+    if len(images) < 2:
+        raise BadTimeline(f"{where}の絵が足りません。閉じた口と開いた口の 2 枚以上が要ります。")
+    if len(images) > 10:
+        raise BadTimeline(f"{where}の絵が多すぎます（10 枚まで）。")
+
+    audio = int(_number(raw.get("audio"), 0, 0, None, f"{where}が合わせる音"))
+    if audio_count and audio >= audio_count:
+        raise BadTimeline(f"{where}が合わせる音が見つかりません。先に読み上げか音を足してください。")
+
+    anchor = str(raw.get("anchor") or "bottom")
+    if anchor not in ANCHORS:
+        raise BadTimeline(f"{where}の置き方の指定が正しくありません: {anchor}")
+
+    return MouthSet(
+        images=[Path(x) for x in images],
+        audio=audio,
+        x=_number(raw.get("x"), 0.5, 0.0, 1.0, f"{where}の横の位置"),
+        y=_number(raw.get("y"), 1.0, 0.0, 1.0, f"{where}の縦の位置"),
+        width=_number(raw.get("width"), 0.3, 0.01, 1.0, f"{where}の大きさ"),
+        anchor=anchor,
+        opacity=_number(raw.get("opacity"), 1.0, 0.0, 1.0, f"{where}の濃さ"),
     )
 
 

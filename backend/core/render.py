@@ -15,6 +15,7 @@ from backend.core.errors import EditorError
 from backend.core.models import Clip, Timeline
 from backend.core.probe import MediaInfo, probe
 from backend.core import audio as audio_mod
+from backend.core import mouth as mouth_mod
 from backend.core import overlay as overlay_mod
 from backend.core.telop import build_ass
 from backend.core.tools import require
@@ -162,6 +163,12 @@ def render(timeline: Timeline, output: Path, *, on_progress=None) -> Path:
                 f"動画の長さ（{length:g} 秒）を超えています。"
             )
 
+    # 口パクを、重ねる画像の並びに変える。
+    #
+    # ここで変えておくと、引数の組み立ては画像の重ねと同じ道を通る。
+    # 口パク専用の組み立てを別に持つと、片方だけ直されてずれる。
+    timeline = _with_mouths(timeline)
+
     # ffmpeg は作業フォルダで動かすので、場所は先に確かめておく
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +187,27 @@ def render(timeline: Timeline, output: Path, *, on_progress=None) -> Path:
     if not output.is_file() or output.stat().st_size == 0:
         raise EditorError("書き出しに失敗しました。もう一度試してください。")
     return output
+
+
+def _with_mouths(timeline: Timeline) -> Timeline:
+    """口パクを広げた組み立てを返す。元は変えない。"""
+    if not timeline.mouths:
+        return timeline
+    from dataclasses import replace
+
+    extra = []
+    for mouth in timeline.mouths:
+        for image in mouth.images:
+            if not Path(image).is_file():
+                raise EditorError(f"口の絵が見つかりません: {image}")
+        if mouth.audio >= len(timeline.audio):
+            raise EditorError("口パクに合わせる音がありません。")
+        item = timeline.audio[mouth.audio]
+        values = mouth_mod.levels(item.source)
+        pieces = mouth_mod.segments(values, len(mouth.images))
+        extra += mouth_mod.to_overlays(mouth, item.at, pieces)
+    # 口は、ふつうの重ね画像より手前に出す（立ち絵の上に口が乗る）
+    return replace(timeline, overlays=[*timeline.overlays, *extra], mouths=[])
 
 
 def _run_ffmpeg(args: list[str], seconds: float, on_progress, *, cwd: Path | None = None) -> None:

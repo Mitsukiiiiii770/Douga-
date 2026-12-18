@@ -44,11 +44,26 @@ def cut(timeline: Timeline, start: float, seconds: float) -> Timeline:
     if not clips:
         raise BadTimeline("その位置には何もありません。並びの範囲で指定してください。")
 
+    # 音は落ちるものがあるので、何番目だったかを覚えておく。
+    # 覚えずに詰めると、口パクが別の音に付いてしまう
+    kept_audio = []
+    moved: dict[int, int] = {}
+    for index, item in enumerate(timeline.audio):
+        shifted = _shift_audio(item, begin, window)
+        if shifted:
+            moved[index] = len(kept_audio)
+            kept_audio.append(shifted)
+
     return Timeline(
         clips=clips,
         telops=[item for item in (_shift(x, begin, window) for x in timeline.telops) if item],
         overlays=[item for item in (_shift(x, begin, window) for x in timeline.overlays) if item],
-        audio=[item for item in (_shift_audio(x, begin, window) for x in timeline.audio) if item],
+        audio=kept_audio,
+        mouths=[
+            replace(mouth, audio=moved[mouth.audio])
+            for mouth in timeline.mouths
+            if mouth.audio in moved
+        ],
         width=timeline.width,
         height=timeline.height,
         fps=timeline.fps,

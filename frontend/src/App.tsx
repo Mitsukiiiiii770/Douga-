@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AudioItem, type Build, type Clip, type Job, type Overlay, type Source, type Telop } from "./api";
+import { api, type AudioItem, type Build, type Clip, type Job, type Mouth, type Overlay, type Source, type Telop } from "./api";
 import Timeline from "./components/Timeline";
 import TelopPanel from "./components/TelopPanel";
 import OverlayPanel from "./components/OverlayPanel";
 import AudioPanel from "./components/AudioPanel";
+import MouthPanel from "./components/MouthPanel";
 import Layout from "./components/Layout";
 import PreviewPanel from "./components/PreviewPanel";
 import ExportPanel from "./components/ExportPanel";
@@ -23,6 +24,7 @@ export default function App() {
   const [telops, setTelops] = useState<Telop[]>([]);
   const [overlays, setOverlays] = useState<Overlay[]>([]);
   const [audio, setAudio] = useState<AudioItem[]>([]);
+  const [mouths, setMouths] = useState<Mouth[]>([]);
   const [size, setSize] = useState({ width: 1280, height: 720, fps: 30 });
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [job, setJob] = useState<Job | null>(null);
@@ -80,6 +82,7 @@ export default function App() {
     telops: telops.map(({ key, ...rest }) => rest),
     overlays: overlays.map(({ key, name, preview, ...rest }) => rest),
     audio: audio.map(({ key, name, ...rest }) => rest),
+    mouths: mouths.map(({ key, previews, ...rest }) => rest),
     ...size,
   });
 
@@ -128,6 +131,7 @@ export default function App() {
       <TelopPanel telops={telops} total={total} onChange={setTelops} />
       <OverlayPanel overlays={overlays} total={total} onChange={setOverlays} onError={setError} />
       <AudioPanel audio={audio} total={total} onChange={setAudio} onError={setError} />
+      <MouthPanel mouths={mouths} audio={audio} onChange={setMouths} onError={setError} />
       <Layout telops={telops} overlays={overlays} width={size.width} height={size.height} />
       <PreviewPanel build={build} total={total} onError={setError} />
       <ExportPanel

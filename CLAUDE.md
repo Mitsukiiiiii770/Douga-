@@ -26,6 +26,15 @@ Dougaの「編集」タブの中で動く。処理はすべて自分のPC内で�
 
 - `backend/core` はFastAPIに依存させない。CLIとAPIは同じ関数を呼ぶ
 - 外部ツールの探索は `backend/core/tools.py` だけで行う。`--tools-dir` を先に見る
+- 口パクは音の大きさで決める。VOICEVOXの読み方の情報を使えば母音まで分かるが、自分で録った声や
+  効果音には使えない。どの音にも同じやり方で効くほうを選んだ
+- 口の差し替えは、同じ絵が続くところをまとめてから行う。1コマずつ出し分けると、filterの指定が
+  数千個になってffmpegが組み立てられない。短すぎるもの（0.08秒未満）は隣に吸収する
+- 口パクの明るさの基準は、音の大小の差が6dB以上あればその音に合わせて取り直す。小さく録れた声でも
+  静かな所で口が閉じるように。差が小さければ決め打ちの床で測る（一定の音で閉じたままになるのを防ぐ）
+- 口パクは書き出す前に「重ねる画像」へ広げる。専用の組み立てを別に持つと、片方だけ直されてずれる
+- 一部分を取り出すとき（確認用）、音が落ちると番号がずれる。口パクが別の音に付かないよう、
+  元の番号を覚えてから詰める
 - amixは既定で音量を入力の数で割る（normalize=1）。BGMを1つ足しただけで本編の音が半分になる。
   `normalize=0` にして、音量は1つずつ指定する
 - amixには `duration=first` を付ける。付けないと、重ねた音のほうが長い場合に動画が伸びる
@@ -92,6 +101,7 @@ editor/
 │  │  ├─ cut.py           # 一部分だけ取り出す（確認用）
 │  │  ├─ audio.py         # BGM・効果音・読み上げの重ね
 │  │  ├─ voice.py         # VOICEVOXにつなぐ（同梱しない）
+│  │  ├─ mouth.py         # 口パク（音の大きさ → 絵の差し替え）
 │  │  └─ render.py        # 組み立て → ffmpegの引数 → mp4
 │  ├─ api/
 │  │  ├─ main.py          # FastAPI本体。frontend/dist も配信
@@ -103,8 +113,8 @@ editor/
 │  ├─ version.py
 │  └─ setup/              # start.batが出す日本語の文
 ├─ frontend/src/          # App.tsx, api.ts, components/（Timeline, TelopPanel,
-│                         #   OverlayPanel, AudioPanel, Layout, PreviewPanel,
-│                         #   ExportPanel）
+│                         #   OverlayPanel, AudioPanel, MouthPanel, Layout,
+│                         #   PreviewPanel, ExportPanel）
 ├─ integration/           # 組み込みの約束
 ├─ scripts/release.py     # 配布物
 ├─ tests/
@@ -156,7 +166,7 @@ editor/
 - [x] BGM・効果音の重ね（置く位置・音量・入りと終わり・繰り返し）
 - [x] 読み上げ（VOICEVOX）の接続。同梱はしない。つなぎ先は127.0.0.1だけ
 - [x] 本物のffmpegで、混ぜたときに本編の音が小さくならないことを検証
-- [ ] 読み上げに合わせて口を動かす（立ち絵の差し替え）
+- [x] 読み上げに合わせて口を動かす（音の大きさで絵を差し替え）
 
 ### フェーズ6 Dougaへの組み込み
 - [ ] Windowsでの通しの確認と、最初のRelease

@@ -24,6 +24,9 @@ def samples() -> dict[str, Path]:
         "portrait": SAMPLES / "portrait.mp4",
         "stamp": SAMPLES / "stamp.png",
         "bgm": SAMPLES / "bgm.m4a",
+        "talk": SAMPLES / "talk.wav",
+        "mouth0": SAMPLES / "mouth0.png",
+        "mouth1": SAMPLES / "mouth1.png",
     }
     if not made["sound"].is_file():
         _make([
@@ -58,4 +61,16 @@ def samples() -> dict[str, Path]:
             "-f", "lavfi", "-i", "sine=frequency=220:duration=2",
             "-c:a", "aac", str(made["bgm"]),
         ])
+    if not made["talk"].is_file():
+        # しゃべっている / 黙っている が交互に来る音。口が動くかを見るため
+        _make([
+            "-f", "lavfi", "-i", "sine=frequency=330:duration=3",
+            "-af", "volume=enable='between(t,1,2)':volume=0.001",
+            "-c:a", "pcm_s16le", str(made["talk"]),
+        ])
+    for n, color in ((0, "blue"), (1, "yellow")):
+        key = f"mouth{n}"
+        if not made[key].is_file():
+            _make(["-f", "lavfi", "-i", f"color=c={color}:s=60x40,format=rgba",
+                   "-frames:v", "1", str(made[key])])
     return made

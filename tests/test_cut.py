@@ -90,3 +90,35 @@ class Testテロップと画像:
     def test_端で接しているだけなら落とす(self):
         got = cut(self.telops((2, 4)), 4, 2)
         assert got.telops == [], "終わりと始まりが同じなら、出ていない"
+
+
+class Test口パク:
+    def built(self, **over):
+        return timeline_from({
+            "clips": [{"source": "a.mp4", "start": 0, "end": 10}],
+            "audio": [
+                {"source": "声1.wav", "at": 0, "start": 0, "end": 2},
+                {"source": "声2.wav", "at": 6, "start": 0, "end": 2},
+            ],
+            "mouths": [
+                {"images": ["閉.png", "開.png"], "audio": 0},
+                {"images": ["閉2.png", "開2.png"], "audio": 1},
+            ],
+            **over,
+        })
+
+    def test_残った音に付いたまま(self):
+        """音が落ちると番号がずれる。覚えずに詰めると、別の音に付いてしまう。"""
+        got = cut(self.built(), 5, 4)
+        assert len(got.audio) == 1, "1 つ目の声は範囲の外"
+        assert len(got.mouths) == 1
+        assert got.mouths[0].audio == 0, "詰めた後の番号を指す"
+        assert got.mouths[0].images[0].name == "閉2.png", "2 人目の口パクが残る"
+
+    def test_音が全部残れば番号も変わらない(self):
+        got = cut(self.built(), 0, 10)
+        assert [m.audio for m in got.mouths] == [0, 1]
+
+    def test_音が落ちれば口パクも落ちる(self):
+        got = cut(self.built(), 0, 3)
+        assert len(got.mouths) == 1 and got.mouths[0].audio == 0
