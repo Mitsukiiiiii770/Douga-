@@ -107,6 +107,10 @@ const DEFAULTS = {
   tabPreviewLive: true,
   // その小窓を見ている間に、まだ読み込んでいないタブを読み込むか
   tabPreviewLoads: false,
+  // 上の帯の大きさ。normal / small / tiny
+  topSize: 'normal',
+  // 上のタブの並び。覚えていない名前は後ろに付く
+  tabOrder: [],
   // アプリ内ブラウザを開いたときに表示するページ
   browseHomePage: 'https://www.google.com',
   // アドレス欄に URL 以外を入れたときの検索先。%s が検索語に置き換わる

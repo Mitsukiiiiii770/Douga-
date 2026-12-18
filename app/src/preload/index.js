@@ -10,6 +10,7 @@ const tabPreview = require('../shared/tab-preview');
 const pageSummary = require('../shared/page-summary');
 const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
+const topBar = require('../shared/top-bar');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -45,6 +46,11 @@ contextBridge.exposeInMainWorld('douga', {
     chooseDir: () => ipcRenderer.invoke('settings:chooseDir'),
     // 保存先の分け方の選択肢
     folderPatterns: () => foldering.PATTERNS,
+    // 上の帯の大きさと、上のタブの並び
+    topSizes: () => topBar.SIZES,
+    topSize: (all) => topBar.sizeFrom(all),
+    tabOrder: (saved, known) => topBar.order(saved, known),
+    tabMoved: (list, from, to) => topBar.moved(list, from, to),
     chooseBinary: (which) => ipcRenderer.invoke('settings:chooseBinary', which)
   },
   bridge: {

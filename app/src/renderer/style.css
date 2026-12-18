@@ -753,17 +753,47 @@ input[type="number"] {
 .is-dragging {
   opacity: 0.45;
 }
-.browse-panel .client-list li.drop-target {
-  border-top: 2px solid var(--accent);
+/*
+ * 入る場所に光る線を出す。
+ *
+ * 札そのものを光らせるだけだと「入れ替わる」のか「手前に入る」のかが
+ * 分からない。札と札の間に線を出して、入る所をそのまま見せる。
+ */
+.drop-before,
+.drop-after {
+  position: relative;
 }
-.browse-tab.drop-target {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+.drop-before::before,
+.drop-after::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 6px 2px var(--accent);
+  pointer-events: none;
+  z-index: 3;
 }
-.bookmark-chip.drop-target {
-  border-color: var(--accent);
-  background: rgba(79, 140, 255, 0.22);
+.drop-before::before { left: -3px; }
+.drop-after::after { right: -3px; }
+/* 縦に並んでいるものは、線も横向きにする */
+.client-list .drop-before::before,
+.client-list .drop-after::after,
+.panel-blocks .drop-before::before,
+.panel-blocks .drop-after::after {
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 3px;
+  top: auto;
+  bottom: auto;
 }
+.client-list .drop-before::before,
+.panel-blocks .drop-before::before { top: -3px; }
+.client-list .drop-after::after,
+.panel-blocks .drop-after::after { bottom: -3px; }
 /* 覚えたログイン情報の一覧も、長い名前で消すボタンを押し出さない */
 #password-list li > span {
   flex: 1;
@@ -983,10 +1013,6 @@ input[type="number"] {
 .home-cards.is-editing .home-card {
   cursor: grab;
   border-style: dashed;
-}
-.home-cards.is-editing .home-card.drop-target {
-  border-color: var(--accent);
-  border-style: solid;
 }
 .home-card-head {
   display: flex;
@@ -1258,4 +1284,64 @@ input[type="number"] {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+
+/*
+ * 上の帯の大きさ。
+ *
+ * 画面の縦は有限で、上に取られる分だけ中身が狭くなる。小さい画面では
+ * 帯が邪魔になるので、縮められるようにする。大きさを決めるのはここだけで、
+ * 画面側は body に印を付けるだけにしておく。
+ */
+body[data-top-size='small'] .topbar {
+  height: 40px;
+  gap: 14px;
+}
+body[data-top-size='small'] .tab {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+body[data-top-size='small'] .brand-name {
+  font-size: 13px;
+}
+body[data-top-size='small'] .browse-bar button,
+body[data-top-size='small'] .browse-bar input {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 13px;
+}
+body[data-top-size='small'] .browse-tab {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  font-size: 12px;
+}
+
+body[data-top-size='tiny'] .topbar {
+  height: 30px;
+  gap: 10px;
+  padding: 0 10px;
+}
+body[data-top-size='tiny'] .tab {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+body[data-top-size='tiny'] .brand-name {
+  display: none;
+}
+body[data-top-size='tiny'] .bridge-state {
+  font-size: 11px;
+}
+body[data-top-size='tiny'] .browse-bar button,
+body[data-top-size='tiny'] .browse-bar input {
+  padding-top: 1px;
+  padding-bottom: 1px;
+  font-size: 12px;
+}
+body[data-top-size='tiny'] .browse-tabs {
+  padding-top: 2px;
+}
+body[data-top-size='tiny'] .browse-tab {
+  padding-top: 1px;
+  padding-bottom: 1px;
+  font-size: 11px;
 }

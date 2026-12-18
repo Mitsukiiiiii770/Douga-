@@ -778,6 +778,9 @@ async function loadSettings() {
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('focus-new-tab').checked = s.focusNewTab === true;
   fillTabModes(api.browse.tabMode(s));
+  fillTopSizes(api.settings.topSize(s));
+  applyTopSize(api.settings.topSize(s));
+  applyTabOrder(s.tabOrder);
   $('tab-preview').checked = s.tabPreview !== false;
   $('tab-preview-live').checked = s.tabPreviewLive !== false;
   $('tab-preview-loads').checked = s.tabPreviewLoads === true;
@@ -1856,8 +1859,21 @@ async function renderBrowsePanel() {
  * @param {number} index 今の位置
  * @param {(from: number, to: number) => Promise<void>} onMove
  */
+/**
+ * つまんで並べ替える。
+ *
+ * 動かしている間は、入る場所に線を出す。札そのものを光らせるだけだと
+ * 「その札と入れ替わる」のか「その手前に入る」のかが分からない。
+ *
+ * @param {HTMLElement} element その札
+ * @param {number} index いまの位置
+ * @param {(from: number, to: number) => unknown} onMove 動かし終えたときに呼ぶ。
+ *   to は、動かす札を抜いた後の並びでの位置
+ */
 function wireDrag(element, index, onMove) {
   element.draggable = true;
+
+  const clear = () => element.classList.remove('drop-before', 'drop-after');
 
   element.addEventListener('dragstart', (event) => {
     event.dataTransfer.effectAllowed = 'move';
@@ -1865,23 +1881,44 @@ function wireDrag(element, index, onMove) {
     event.dataTransfer.setData('text/plain', String(index));
     element.classList.add('is-dragging');
   });
-  element.addEventListener('dragend', () => element.classList.remove('is-dragging'));
+  element.addEventListener('dragend', () => {
+    element.classList.remove('is-dragging');
+    clear();
+  });
 
   element.addEventListener('dragover', (event) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
-    element.classList.add('drop-target');
+    const after = pastHalf(element, event);
+    element.classList.toggle('drop-before', !after);
+    element.classList.toggle('drop-after', after);
   });
-  element.addEventListener('dragleave', () => element.classList.remove('drop-target'));
+  element.addEventListener('dragleave', clear);
 
   element.addEventListener('drop', async (event) => {
     event.preventDefault();
     event.stopPropagation();
-    element.classList.remove('drop-target');
+    const after = pastHalf(element, event);
+    clear();
     const from = Number(event.dataTransfer.getData('text/plain'));
-    if (!Number.isInteger(from) || from === index) return;
-    await onMove(from, index);
+    if (!Number.isInteger(from)) return;
+    const to = dropIndex(from, index, after);
+    if (to === from) return;
+    await onMove(from, to);
   });
+}
+
+/** 札の真ん中より先に来ているか。横並びなら左右、縦並びなら上下で見る */
+function pastHalf(element, event) {
+  const at = element.getBoundingClientRect();
+  const sideways = at.width >= at.height;
+  return sideways ? event.clientX > at.left + at.width / 2 : event.clientY > at.top + at.height / 2;
+}
+
+/** 抜いた後の並びで、どこへ入れるか */
+function dropIndex(from, index, after) {
+  const target = index + (after ? 1 : 0);
+  return from < target ? target - 1 : target;
 }
 
 /** 並べ替えてから、出ている所を全部描き直す */
@@ -3300,6 +3337,60 @@ $('focus-new-tab').addEventListener('change', async (event) => {
 });
 
 /** 裏のタブの扱い。選べる中身は共通のものから作る */
+/* ---------------- 上の帯 ---------------- */
+
+/** 上の帯の大きさを選ぶ欄を埋める */
+function fillTopSizes(current) {
+  const select = $('top-size');
+  if (select.children.length === 0) {
+    for (const size of api.settings.topSizes()) {
+      const option = document.createElement('option');
+      option.value = size.id;
+      option.textContent = size.name;
+      select.appendChild(option);
+    }
+  }
+  select.value = current;
+}
+
+/** 大きさは CSS 側で決める。こちらは印を付けるだけ */
+function applyTopSize(size) {
+  document.body.dataset.topSize = size;
+}
+
+$('top-size').addEventListener('change', async (event) => {
+  applyTopSize(event.target.value);
+  await api.settings.set({ topSize: event.target.value });
+});
+
+/** いま在るタブの名前を、並んでいる順に */
+function tabNames() {
+  return [...$('tabs').querySelectorAll('.tab')].map((tab) => tab.dataset.tab);
+}
+
+/** 覚えている並びに合わせて、上のタブを並べ直す */
+function applyTabOrder(saved) {
+  const host = $('tabs');
+  const want = api.settings.tabOrder(saved, tabNames());
+  for (const name of want) {
+    const tab = host.querySelector(`.tab[data-tab="${name}"]`);
+    if (tab) host.appendChild(tab);
+  }
+  wireTabOrder();
+}
+
+/** 上のタブをつまんで並べ替えられるようにする */
+function wireTabOrder() {
+  const host = $('tabs');
+  [...host.querySelectorAll('.tab')].forEach((tab, index) => {
+    wireDrag(tab, index, async (from, to) => {
+      const next = api.settings.tabMoved(tabNames(), from, to);
+      await api.settings.set({ tabOrder: next });
+      applyTabOrder(next);
+    });
+  });
+}
+
 function fillTabModes(current) {
   const select = $('background-tabs');
   if (select.children.length === 0) {

@@ -298,6 +298,38 @@ check(
 );
 check('ページの説明を出す', told.extra && told.extra.text === 'このページの説明', told.extra);
 
+group('上の帯');
+const top = openCase({
+  settings: { topSize: 'tiny', tabOrder: ['settings', 'browse'] },
+  session: null,
+  extra:
+    "JSON.stringify({" +
+    "  size: document.body.dataset.topSize," +
+    "  tabs: [...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.tab)," +
+    "  draggable: [...document.querySelectorAll('#tabs .tab')].every((t) => t.draggable)," +
+    "  high: document.querySelector('.topbar').getBoundingClientRect().height })",
+});
+check('選んだ大きさが入る', top.extra && top.extra.size === 'tiny', top.extra);
+check('帯が低くなる', top.extra && top.extra.high < 40, top.extra);
+check(
+  '覚えた並びで出る',
+  top.extra && top.extra.tabs.slice(0, 2).join() === 'settings,browse',
+  top.extra,
+);
+check('残りも全部出る', top.extra && top.extra.tabs.length >= 5, top.extra);
+check('つまんで動かせる', top.extra && top.extra.draggable === true, top.extra);
+
+const plain = openCase({
+  settings: {},
+  session: null,
+  extra:
+    "JSON.stringify({ size: document.body.dataset.topSize," +
+    "  first: document.querySelector('#tabs .tab').dataset.tab," +
+    "  high: document.querySelector('.topbar').getBoundingClientRect().height })",
+});
+check('既定はふつうの高さ', plain.extra && plain.extra.high > 45, plain.extra);
+check('覚えていなければ元の並び', plain.extra && plain.extra.first === 'download', plain.extra);
+
 group('ホームの札を押したとき');
 const tile = openCase({
   settings: { restoreTabs: true, maxBrowseTabs: 5 },
