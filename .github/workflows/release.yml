@@ -7,11 +7,15 @@
 name: editor release
 
 on:
+  # 印（タグ）を送れない場所から出すときのための口。
+  #
+  # editor-release ブランチに送ると、そこから始まる。印は中で作って押すので、
+  # 「配布物には必ず同じ番号の印がある」という決まりは変わらない。
+  # 同じ番号の印が既にあれば、何もせず終わる（二度押しても増えない）。
   push:
     tags: ['editor-v*']
-  # 手元から印を押せないときのために、GitHub の画面からも始められるようにする。
-  # そのときは backend/version.py の版から印を作ってから進むので、
-  # 「配布物には必ず同じ番号の印がある」という決まりは変わらない
+    branches: ['editor-release']
+  # GitHub の画面からも始められる（既定のブランチに置いた場合のみ出る）
   workflow_dispatch:
 
 permissions:
@@ -37,12 +41,11 @@ jobs:
         run: |
           uv sync --frozen
           version=$(uv run python -c "from backend.version import VERSION; print(VERSION)" | tr -d '\r')
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            # 画面から始めたとき。版から印を作って押す。
-            # 同じ番号の印が既にあれば、作り直さずそのまま進む
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            # 印を押さずに始めたとき。版から印を作って押す
             tag="editor-v$version"
-            if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
-              echo "印 $tag は既にあります"
+            if git ls-remote --exit-code --tags origin "$tag" > /dev/null 2>&1; then
+              echo "::notice::印 $tag は既にあります。載せ直します"
             else
               git tag "$tag"
               git push origin "$tag"
