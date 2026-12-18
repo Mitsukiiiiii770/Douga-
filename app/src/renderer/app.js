@@ -773,6 +773,7 @@ async function loadSettings() {
   $('save-passwords').checked = s.savePasswords !== false;
   $('restore-tabs').checked = s.restoreTabs === true;
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
+  $('focus-new-tab').checked = s.focusNewTab === true;
   $('history-remove-all').checked = s.historyRemoveAll === true;
   /* ===== GIF切り出し ここから ===== */
   $('gifclip-on').checked = s.gifClip !== false;
@@ -1034,7 +1035,8 @@ const browseState = {
   homePage: 'https://www.google.com',
   searchUrl: 'https://www.google.com/search?q=%s',
   showBookmarkBar: true,
-  restoreTabs: false
+  restoreTabs: false,
+  focusNewTab: false
 };
 
 /**
@@ -1074,7 +1076,7 @@ function makeWebview(partition, url) {
   return view;
 }
 
-function createTab({ url = null, view = null } = {}) {
+function createTab({ url = null, view = null, focus = true } = {}) {
   const cfg = browseTabs.length ? browseState.maxTabs : Infinity;
   if (browseTabs.length >= cfg) return null;
 
@@ -1100,7 +1102,9 @@ function createTab({ url = null, view = null } = {}) {
   browseTabs.push(tab);
   tab.url = target || '';
   wireTab(tab);
-  activateTab(tab);
+  // 裏で開くときは、タブの列に増えるだけ。読んでいる画面は動かさない
+  if (focus) activateTab(tab);
+  else renderTabs();
   return tab;
 }
 
@@ -1256,6 +1260,7 @@ async function initBrowse() {
     if (cfg.browseHomePage !== undefined) browseState.homePage = cfg.browseHomePage;
     if (cfg.searchUrl) browseState.searchUrl = cfg.searchUrl;
     browseState.showBookmarkBar = cfg.showBookmarkBar !== false;
+    browseState.focusNewTab = cfg.focusNewTab === true;
     browseState.restoreTabs = cfg.restoreTabs === true;
   } catch {
     /* 既定のままでよい */
@@ -2300,10 +2305,14 @@ api.browse.onShortcut((action) => {
 });
 
 // アプリ内ブラウザの中のリンクが「新しいタブ」を要求したとき
-api.browse.onOpenTab((url) => {
-  if (!url) return;
-  showTab('browse');
-  createTab({ url });
+api.browse.onOpenTab((payload) => {
+  const asked = api.browse.newTab(payload);
+  if (!asked) return;
+  // 裏で開くときは、ブラウザタブへ切り替えもしない。
+  // 読んでいる途中で画面が変わるのが、いちばん邪魔
+  const focus = api.browse.focusNewTab(asked.disposition, browseState.focusNewTab);
+  if (focus) showTab('browse');
+  createTab({ url: asked.url, focus });
 });
 
 window.addEventListener('keydown', (event) => {
@@ -2917,6 +2926,11 @@ $('restore-tabs').addEventListener('change', async (event) => {
   // 切ったときは控えも消す。見ていたページを残しておく理由が無くなる
   if (!event.target.checked) await api.browse.saveSession({ tabs: [] });
   else rememberSession();
+});
+
+$('focus-new-tab').addEventListener('change', async (event) => {
+  browseState.focusNewTab = event.target.checked;
+  await api.settings.set({ focusNewTab: event.target.checked });
 });
 
 $('show-bookmark-bar').addEventListener('change', async (event) => {

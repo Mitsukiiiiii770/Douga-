@@ -97,7 +97,8 @@ function createWindow() {
         { url, disposition },
         { enabled: cfg.blockAds !== false, extra: adblock.parseExtra(cfg.adBlockExtra) }
       );
-      if (allowed) send('browse:open-tab', url);
+      // どう押されたかも渡す。中ボタンや Ctrl は「裏で開く」の意味
+      if (allowed) send('browse:open-tab', { url, disposition });
       return { action: 'deny' };
     });
 
@@ -205,7 +206,8 @@ function runMenuAction(contents, item, params) {
       send('browse:menu', { action: 'search', value: item.value });
       break;
     case 'open-tab':
-      send('browse:open-tab', item.value);
+      // 右クリックから開くのは、ふつうのブラウザでは裏
+      send('browse:open-tab', { url: item.value, disposition: 'background-tab' });
       break;
     case 'copy-link':
     case 'copy-image-link':

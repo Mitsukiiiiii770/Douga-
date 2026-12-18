@@ -21,6 +21,9 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- New tabs open in the background. Being yanked away mid-read is the most disruptive
+  thing a browser can do; the tab just appears in the strip. A setting switches it back,
+  and a middle/ctrl-click always stays in the background regardless
 - Right-click menus. The in-app browser had none at all, so there was no way to paste
   into a login form, go back, open a link in a new tab, save an image or reach the
   inspector. The menu adapts to what was clicked and also covers the app's own inputs

@@ -103,8 +103,13 @@ const appJs = fs.readFileSync(path.join(RENDERER, 'app.js'), 'utf8');
   );
   check(
     'リンクから開くタブも同じ経路',
-    /onOpenTab\(\(url\) => \{[\s\S]{0,200}createTab\(\{ url \}\)/.test(appJs),
+    /onOpenTab\(\(\w+\) => \{[\s\S]{0,400}createTab\(\{ url: /.test(appJs),
     '中クリックで開いたタブも白紙になっていた'
+  );
+  check(
+    '裏で開くときは画面を切り替えない',
+    /if \(focus\) showTab\('browse'\)/.test(appJs),
+    '読んでいる途中で勝手に画面が変わるのが、いちばん邪魔'
   );
   check('ホームへ戻るボタンがある', /browse-home'\)\.addEventListener/.test(appJs));
   check(

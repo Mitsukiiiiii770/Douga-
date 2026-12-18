@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const loginBlocks = require('../shared/login-blocks');
 const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
+const newTabShared = require('../shared/new-tab');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -118,6 +119,9 @@ contextBridge.exposeInMainWorld('douga', {
     bookmarkMove: (info) => ipcRenderer.invoke('browse:bookmarkMove', info),
     isBookmarked: (url) => ipcRenderer.invoke('browse:isBookmarked', url),
     onOpenTab: listen('browse:open-tab'),
+    // 新しいタブの開き方。判断は共通のものを使う
+    newTab: (payload) => newTabShared.normalize(payload),
+    focusNewTab: (disposition, setting) => newTabShared.shouldFocus(disposition, setting),
     onShortcut: listen('browse:shortcut'),
     onMenu: listen('browse:menu'),
     // 画面側にフォーカスがあるときは、こちらで判定する
