@@ -43,6 +43,7 @@ body {
   border-radius: 10px;
   overflow: auto;
 }
+.viewer > * { flex: none; }
 .bottom { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
 .bottom > * { flex: 1; min-width: 280px; }
 
@@ -137,6 +138,15 @@ input.name { flex: 1; width: auto; min-width: 8em; }
   border-radius: 10px;
   overflow: auto;
 }
+/*
+ * 縦に並べた中身は縮めない。
+ *
+ * flex で縦に積むと、入りきらないときに子が押しつぶされる（既定で縮む）。
+ * 画面が低いと、文字を入れる欄が 10px の線になって何も書けなかった。
+ * 縮める代わりに、はみ出した分は上の overflow で送る。
+ */
+.inspector > * { flex: none; }
+.inspector textarea { min-height: 4.5em; }
 .inspector .row { gap: 6px; }
 .inspector img.shot { width: 100%; max-height: 90px; object-fit: contain; background: var(--sunken); border-radius: 6px; }
 .thumb { width: 42px; height: 30px; object-fit: contain; background: var(--sunken); border-radius: 4px; }
