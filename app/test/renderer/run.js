@@ -37,7 +37,7 @@ function check(name, condition, detail) {
 }
 
 /** 画面を 1 つ開いて、タブの様子を読む */
-function openCase({ settings, session, then, extra }) {
+function openCase({ settings, session, then, extra, steps }) {
   const args = [
     CASE,
     '--no-sandbox',
@@ -47,6 +47,7 @@ function openCase({ settings, session, then, extra }) {
   ];
   if (then) args.push(`--then=${then}`);
   if (extra) args.push(`--extra=${extra}`);
+  for (const step of steps || []) args.push(`--step=${step}`);
   const done = spawnSync(electron, args, { encoding: 'utf8', timeout: 90000 });
   const out = `${done.stdout || ''}`;
   const pick = (head) => {
@@ -57,7 +58,8 @@ function openCase({ settings, session, then, extra }) {
       return null;
     }
   };
-  return { tabs: pick('TABS '), after: pick('AFTER '), extra: pick('EXTRA '), out };
+  const step = (steps || []).map((_, i) => pick(`STEP${i} `));
+  return { tabs: pick('TABS '), after: pick('AFTER '), extra: pick('EXTRA '), step, out };
 }
 
 group('前回のタブを開き直す');
@@ -112,9 +114,10 @@ check(
   (lazy.after || [])[1],
 );
 
-group('タブに標準を合わせたときの小窓');
+group('小窓にページを映さない設定のとき');
 const hover = openCase({
-  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  // 映さない設定では、代わりに題・行き先・ページの説明を出す
+  settings: { restoreTabs: true, maxBrowseTabs: 5, tabPreviewLive: false },
   session: {
     tabs: [{ url: 'https://example.com/one' }, { url: 'https://example.net/two' }],
     activeIndex: 0,
@@ -139,12 +142,82 @@ check('行き先が入る', card && card.place === 'example.net/two', card);
 check('中身の説明が入る', card && card.text && card.text.length > 10, card);
 check('説明の行が出る', card && card.textShown === true, card);
 
+/** 動画が 1 つ載っているだけのページ。裏で動いているかどうかを見るため */
+function videoPage() {
+  const file = path.join(__dirname, '..', 'fixtures', 'tiny-video.mp4');
+  const movie = `data:video/mp4;base64,${require('fs').readFileSync(file).toString('base64')}`;
+  const html = [
+    '<!doctype html><meta charset="utf-8"><title>動く絵</title>',
+    `<video id="v" src="${movie}" autoplay loop muted playsinline></video>`,
+    // 断られることもあるので、YouTube と同じように自分からも鳴らしにいく
+    '<script>const v=document.getElementById("v");',
+    'const go=()=>v.play().catch(()=>{});go();setInterval(go,300);</script>'
+  ].join('');
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+/** 裏のタブの動画の様子を読む文 */
+const WATCH =
+  "(async () => {" +
+  "  const tab = browseTabs[1];" +
+  "  let page = null;" +
+  "  try {" +
+  "    page = JSON.parse(await tab.view.executeJavaScript(" +
+  "      'JSON.stringify({paused: document.getElementById(\"v\").paused, time: document.getElementById(\"v\").currentTime})'));" +
+  "  } catch (e) { page = null; }" +
+  "  return JSON.stringify({ paused: page && page.paused, time: page && page.time," +
+  "    peek: tab.view.classList.contains('is-peek'), hidden: tab.view.hidden," +
+  "    still: !document.getElementById('tab-card-shot').hidden," +
+  "    muted: tab.view.isAudioMuted() });" +
+  "})()";
+
+group('裏のタブの動画');
+const paused = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: { tabs: [{ url: 'https://example.com/one' }, { url: videoPage() }], activeIndex: 0 },
+  extra: WATCH,
+  steps: [
+    "showTab('browse');showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1])",
+    'hideTabCard()',
+    'activateTab(browseTabs[1])',
+  ],
+});
+const [peeking, closed, shown] = paused.step || [];
+check('裏にいる間は止まっている', paused.extra && paused.extra.paused === true, paused.extra);
+check('裏にいる間は音も消す', paused.extra && paused.extra.muted === true, paused.extra);
+check('小窓を覗いたら動く', peeking && peeking.paused === false, peeking);
+check('覗いている間も音は消したまま', peeking && peeking.muted === true, peeking);
+check('小窓にページそのものを映す', peeking && peeking.peek === true, peeking);
+check('映している間は、止まった絵は出さない', peeking && peeking.still === false, peeking);
+check('閉じたらまた止まる', closed && closed.paused === true, closed);
+check('閉じたら元の置き方に戻す', closed && closed.peek === false && closed.hidden === true, closed);
+check('表に出したら動く', shown && shown.paused === false, shown);
+check('表に出したら音も戻す', shown && shown.muted === false, shown);
+
+group('まだ読み込んでいないタブを、小窓で覗いたとき');
+const woke = openCase({
+  // 「開くまで読み込まない」＋「覗いている間に読み込む」を両方入れた場合
+  settings: {
+    restoreTabs: true,
+    maxBrowseTabs: 5,
+    backgroundTabs: 'defer',
+    tabPreviewLoads: true,
+  },
+  session: { tabs: [{ url: 'https://example.com/one' }, { url: videoPage() }], activeIndex: 0 },
+  extra: WATCH,
+  steps: ["showTab('browse');showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1])"],
+});
+const woken = (woke.step || [])[0];
+check('覗く前は読み込まない', woke.extra && woke.extra.paused === null, woke.extra);
+check('覗いたら読み込んで映す', woken && woken.peek === true, woken);
+check('そのときも音は消したまま', woken && woken.muted === true, woken);
+
 group('ページが自分で絵を出しているとき');
 // og:image を出しているページ。一度も表に出していないタブでも絵が出るはず
 const POSTER =
   'data:text/html;charset=utf-8,%3C%21doctype%20html%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cmeta%20property%3D%22og%3Aimage%22%20content%3D%22https%3A//i.example/thumb.jpg%22%3E%3Cmeta%20property%3D%22og%3Adescription%22%20content%3D%22%E3%81%93%E3%81%AE%E3%83%9A%E3%83%BC%E3%82%B8%E3%81%AE%E8%AA%AC%E6%98%8E%22%3E%3Ctitle%3E%E8%A9%A6%E3%81%97%E3%81%AE%E3%83%9A%E3%83%BC%E3%82%B8%3C/title%3E%3Cp%3E%E6%9C%AC%E6%96%87';
 const told = openCase({
-  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  settings: { restoreTabs: true, maxBrowseTabs: 5, tabPreviewLive: false },
   session: { tabs: [{ url: 'https://example.com/one' }, { url: POSTER }], activeIndex: 0 },
   then:
     "planTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);" +

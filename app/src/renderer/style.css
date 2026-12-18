@@ -1202,6 +1202,23 @@ input[type="number"] {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
+/* ページそのものを映す場所。webview をこの上に重ねる */
+.tab-card .tab-card-live {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 5px;
+  margin-bottom: 3px;
+}
+.tab-card .tab-card-live[hidden] { display: none; }
+/* 小窓に映している間の webview。元の場所から動かさず、見た目だけ移す */
+#browse-host webview.is-peek {
+  position: fixed;
+  z-index: 41;
+  transform-origin: top left;
+  border-radius: 0;
+  pointer-events: none;
+}
 /* ページが出している表紙は、切らずに全部入れる */
 .tab-card img.from-page {
   object-fit: contain;

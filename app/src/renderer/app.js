@@ -80,6 +80,9 @@ $('tabs').addEventListener('click', (event) => {
 });
 
 function showTab(name) {
+  // ブラウザから離れるなら、出したままの小窓を閉じる。
+  // 映しているページを動かしっぱなしにしない
+  if (name !== 'browse') hideTabCard();
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === name));
   document
     .querySelectorAll('.panel')
@@ -776,6 +779,7 @@ async function loadSettings() {
   $('focus-new-tab').checked = s.focusNewTab === true;
   fillTabModes(api.browse.tabMode(s));
   $('tab-preview').checked = s.tabPreview !== false;
+  $('tab-preview-live').checked = s.tabPreviewLive !== false;
   $('tab-preview-loads').checked = s.tabPreviewLoads === true;
   $('history-remove-all').checked = s.historyRemoveAll === true;
   /* ===== GIF切り出し ここから ===== */
@@ -1042,6 +1046,7 @@ const browseState = {
   focusNewTab: false,
   tabMode: 'muted',
   tabPreview: true,
+  tabPreviewLive: true,
   tabPreviewLoads: false
 };
 
@@ -1118,7 +1123,11 @@ function createTab({ url = null, view = null, focus = true } = {}) {
     // 開き直したとき、1 枚目だけ白紙のままになっていた。
     waiting: later || view ? target : null,
     // こちらで消した音か。利用者が自分で消した音は戻さない
-    autoMuted: plan.muted
+    autoMuted: plan.muted,
+    // 裏にいる間は動画を動かさないタブか。小窓を覗く間と、表に出す間は放す
+    hold: plan.hold === true,
+    // いま押さえているか
+    holding: false
   };
   browseTabs.push(tab);
   tab.url = target || '';
@@ -1153,6 +1162,8 @@ function wireTab(tab) {
     tab.ready = true;
     // 裏で読み込むタブは音を消す。見てもいない動画が鳴り出さないように
     if (tab.autoMuted) setMuted(tab, true);
+    // 音を消しても動画は流れ続ける。裏にいる間は再生そのものを押さえる
+    holdMedia(tab);
     // 準備ができるのを待っていた行き先があれば、ここで行く
     if (tab === activeTab) goWaiting(tab);
   });
@@ -1185,6 +1196,9 @@ function wireTab(tab) {
       refreshStar();
     }
   };
+
+  // 移動すると、ページに置いた見張りごと消える。読み込むたびに置き直す
+  view.addEventListener('did-finish-load', () => holdMedia(tab));
 
   view.addEventListener('did-navigate', () => {
     // 履歴に残す。題は後から分かるので、分かった時点で書き戻す
@@ -1261,6 +1275,36 @@ function keepShot(tab) {
 }
 
 /**
+ * 裏のタブの動画を、動かさないでおく。
+ *
+ * 音を消しても流れ続ける。通信も CPU も使い続けるし、いざ開くと途中から
+ * 始まる。表に出しているタブと、小窓を覗いているタブは押さえない。
+ */
+function holdMedia(tab) {
+  if (!tab || !tab.hold || !tab.ready || tab.waiting) return;
+  if (tab === activeTab || tab === peekTab) return;
+  run(tab, api.browse.holdScript());
+  tab.holding = true;
+}
+
+/** 押さえていたものを放す。こちらで止めたものだけ動く */
+function releaseMedia(tab) {
+  if (!tab || !tab.holding) return;
+  tab.holding = false;
+  run(tab, api.browse.releaseScript());
+}
+
+/** ページの中で文を動かす。読み込み前や、閉じた後は何もしない */
+function run(tab, script) {
+  try {
+    const got = tab.view.executeJavaScript(script);
+    if (got && typeof got.catch === 'function') got.catch(() => {});
+  } catch {
+    /* まだ受け付けない。次の読み込みでもう一度置く */
+  }
+}
+
+/**
  * ページ自身に、何が載っているかを聞く。
  *
  * 一度も表に出していないタブには控えの絵が無い。隠れている間は描かれて
@@ -1292,12 +1336,65 @@ function askSummary(tab, done) {
 let cardTimer = null;
 // いま小窓に出しているタブ。遅れて届いた答えを取り違えないように
 let cardTab = null;
+// いま小窓に映しているタブ。その webview を小窓の上へ移している
+let peekTab = null;
 
 function hideTabCard() {
   if (cardTimer) clearTimeout(cardTimer);
   cardTimer = null;
   cardTab = null;
+  endPeek();
   $('tab-card').hidden = true;
+}
+
+/** 小窓の中で動かす幅。狭いまま映すと、携帯向けの見た目になってしまう */
+const PEEK_WIDTH = 1100;
+
+/**
+ * ページそのものを小窓に映す。
+ *
+ * webview を別の場所へ入れ直すと中身が作り直されてしまうので、
+ * 元の場所に置いたまま、見た目の位置と大きさだけ小窓に合わせる。
+ * 小さく映すために、中では広い幅で動かして、縮めて見せる。
+ */
+function showPeek(tab) {
+  const slot = $('tab-card-live');
+  slot.hidden = false;
+  const at = slot.getBoundingClientRect();
+  if (!at.width) {
+    slot.hidden = true;
+    return false;
+  }
+  const scale = at.width / PEEK_WIDTH;
+  const view = tab.view;
+  view.hidden = false;
+  view.classList.add('is-peek');
+  view.style.width = `${PEEK_WIDTH}px`;
+  view.style.height = `${Math.round(at.height / scale)}px`;
+  view.style.left = `${at.left}px`;
+  view.style.top = `${at.top}px`;
+  view.style.transform = `scale(${scale})`;
+  peekTab = tab;
+  // 映している間は動かす。音は消したまま
+  releaseMedia(tab);
+  return true;
+}
+
+/** 映すのをやめて、元の置き方に戻す */
+function endPeek() {
+  $('tab-card-live').hidden = true;
+  const tab = peekTab;
+  peekTab = null;
+  if (!tab) return;
+  const view = tab.view;
+  view.classList.remove('is-peek');
+  // こちらで入れた分だけ消す。webview が自分で持っている指定は触らない
+  for (const name of ['width', 'height', 'left', 'top', 'transform']) {
+    view.style.removeProperty(name);
+  }
+  view.hidden = tab !== activeTab;
+  // 裏へ戻るので、また押さえる
+  holdMedia(tab);
 }
 
 /** 標準を合わせてから少し待って出す。すっと通り過ぎただけでは出さない */
@@ -1312,9 +1409,14 @@ function planTabCard(tab, element) {
 
 function showTabCard(tab, element) {
   if (!browseState.tabPreview || !browseTabs.includes(tab)) return;
-  const card = api.browse.previewCard(tab, { loadWhileLooking: browseState.tabPreviewLoads });
+  const card = api.browse.previewCard(tab, {
+    loadWhileLooking: browseState.tabPreviewLoads,
+    live: browseState.tabPreviewLive
+  });
 
   cardTab = tab;
+  // 前に映していたタブがあれば、先に戻す
+  if (peekTab && peekTab !== tab) endPeek();
   $('tab-card-title').textContent = card.title;
   $('tab-card-place').textContent = card.place;
   $('tab-card-text').textContent = card.text;
@@ -1322,7 +1424,7 @@ function showTabCard(tab, element) {
   $('tab-card-note').textContent = card.note;
   $('tab-card-note').hidden = !card.note;
   const shot = $('tab-card-shot');
-  shot.hidden = !card.shot;
+  shot.hidden = card.live || !card.shot;
   shot.classList.toggle('from-page', card.shotFromPage);
   // 読めない絵を渡されたときに、前のタブの絵が残らないようにする
   shot.onerror = () => {
@@ -1337,6 +1439,13 @@ function showTabCard(tab, element) {
   const room = document.documentElement.clientWidth - box.offsetWidth - 8;
   box.style.left = `${Math.max(8, Math.min(at.left, room))}px`;
   box.style.top = `${at.bottom + 4}px`;
+
+  // ページそのものを映す。場所は小窓を出した後でないと決まらない
+  if (card.live) {
+    if (!showPeek(tab)) shot.hidden = !card.shot;
+  } else {
+    $('tab-card-live').hidden = true;
+  }
 
   // 控えの絵が無いときは、ページに中身を聞いて、返事が来たら出し直す
   if (card.ask) {
@@ -1361,12 +1470,18 @@ function activateTab(tab) {
   activeTab = tab;
   // 開かれるまで待っていたタブは、ここで初めて読み込む
   goWaiting(tab);
+  // 表に出したタブは、押さえていた動画を動かす
+  releaseMedia(tab);
   // こちらで消した音は、表に出したら戻す
   if (tab && tab.autoMuted) {
     tab.autoMuted = false;
     setMuted(tab, false);
   }
-  for (const other of browseTabs) other.view.hidden = other !== tab;
+  for (const other of browseTabs) {
+    other.view.hidden = other !== tab;
+    // 裏に回ったタブは、また押さえる
+    if (other !== tab) holdMedia(other);
+  }
   renderTabs();
   syncUrlBar();
   renderBrowseStatus();
@@ -1390,6 +1505,12 @@ function closeTab(tab) {
 
 function renderTabs() {
   const bar = $('browse-tabs');
+  // 札は作り直されるので、札だけに任せると「外れた」を取りこぼす。
+  // 列ごと出たときにも必ず閉じるよう、列そのものにも付けておく（1 回だけ）
+  if (!bar.dataset.cardWired) {
+    bar.dataset.cardWired = '1';
+    bar.addEventListener('mouseleave', hideTabCard);
+  }
   for (const node of [...bar.querySelectorAll('.browse-tab')]) node.remove();
 
   const add = $('browse-newtab');
@@ -1458,6 +1579,7 @@ async function initBrowse() {
     browseState.focusNewTab = cfg.focusNewTab === true;
     browseState.tabMode = api.browse.tabMode(cfg);
     browseState.tabPreview = cfg.tabPreview !== false;
+    browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
     browseState.restoreTabs = cfg.restoreTabs === true;
   } catch {
@@ -3154,6 +3276,12 @@ $('tab-preview').addEventListener('change', async (event) => {
   browseState.tabPreview = event.target.checked;
   if (!event.target.checked) hideTabCard();
   await api.settings.set({ tabPreview: event.target.checked });
+});
+
+$('tab-preview-live').addEventListener('change', async (event) => {
+  browseState.tabPreviewLive = event.target.checked;
+  if (!event.target.checked) endPeek();
+  await api.settings.set({ tabPreviewLive: event.target.checked });
 });
 
 $('tab-preview-loads').addEventListener('change', async (event) => {

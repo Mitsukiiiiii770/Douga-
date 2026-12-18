@@ -8,6 +8,7 @@ const newTabShared = require('../shared/new-tab');
 const backgroundTabs = require('../shared/background-tabs');
 const tabPreview = require('../shared/tab-preview');
 const pageSummary = require('../shared/page-summary');
+const mediaHold = require('../shared/media-hold');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -134,6 +135,9 @@ contextBridge.exposeInMainWorld('douga', {
     previewDelay: () => tabPreview.DELAY_MS,
     // ページ自身に中身を聞くための一式
     summaryScript: () => pageSummary.SCRIPT,
+    // 裏のタブで動画を動かさないでおくための文
+    holdScript: () => mediaHold.HOLD,
+    releaseScript: () => mediaHold.RELEASE,
     cleanSummary: (raw) => pageSummary.clean(raw),
     onShortcut: listen('browse:shortcut'),
     onMenu: listen('browse:menu'),

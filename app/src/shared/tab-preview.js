@@ -47,9 +47,9 @@ function place(url) {
  *
  * @param {{title?: string, url?: string, shot?: string, waiting?: string,
  *          ready?: boolean, summary?: {image?: string, text?: string}}} tab
- * @param {{loadWhileLooking?: boolean}} options
+ * @param {{loadWhileLooking?: boolean, live?: boolean}} options
  * @returns {{title: string, place: string, shot: string, shotFromPage: boolean,
- *            text: string, note: string, load: boolean, ask: boolean}}
+ *            text: string, note: string, load: boolean, live: boolean, ask: boolean}}
  */
 function cardFor(tab, options = {}) {
   const info = tab || {};
@@ -58,6 +58,8 @@ function cardFor(tab, options = {}) {
   const load = waiting && options.loadWhileLooking === true;
   const shot = waiting ? '' : String(info.shot || '');
   const told = (!waiting && info.summary) || null;
+  // 読み込み済みのタブは、絵の代わりにページそのものを小窓に映せる
+  const live = !waiting && info.ready === true && options.live !== false;
   return {
     title: String(info.title || '').trim() || place(url) || '新しいタブ',
     place: place(url),
@@ -68,8 +70,10 @@ function cardFor(tab, options = {}) {
     text: summary.shortText(told && told.text),
     note: waiting && !load ? 'まだ開いていません' : '',
     load,
-    // 控えの絵が無く、まだ中身を聞いていないなら、聞きにいく値打ちがある
-    ask: !waiting && !shot && !told && info.ready === true
+    live,
+    // 控えの絵が無く、まだ中身を聞いていないなら、聞きにいく値打ちがある。
+    // ページそのものを映すなら、絵は要らないので聞かない
+    ask: !live && !waiting && !shot && !told && info.ready === true
   };
 }
 

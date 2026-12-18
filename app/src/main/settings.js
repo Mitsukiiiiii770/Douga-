@@ -98,11 +98,13 @@ const DEFAULTS = {
   // 新しいタブを開いたとき、すぐそちらを表示するか。
   // 既定は裏で開く（読んでいる途中で画面が変わるのは邪魔）
   focusNewTab: false,
-  // 裏で開いたタブの扱い。muted / defer / full
-  // 既定は「音を消して読み込む」（題は見たいが、鳴ってほしくはない）
-  backgroundTabs: 'muted',
+  // 裏で開いたタブの扱い。hold / muted / defer / full
+  // 既定は「読み込むが、再生は止めておく」（題は見たいが、流れてほしくはない）
+  backgroundTabs: 'hold',
   // タブに標準を合わせたとき、小窓を出すか
   tabPreview: true,
+  // その小窓に、ページそのものを映すか
+  tabPreviewLive: true,
   // その小窓を見ている間に、まだ読み込んでいないタブを読み込むか
   tabPreviewLoads: false,
   // アプリ内ブラウザを開いたときに表示するページ

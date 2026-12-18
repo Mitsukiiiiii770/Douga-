@@ -222,6 +222,7 @@
         </div>
         <!-- タブに標準を合わせたときに出す小窓 -->
         <div class="tab-card" id="tab-card" hidden>
+          <div class="tab-card-live" id="tab-card-live" hidden></div>
           <img id="tab-card-shot" alt="" referrerpolicy="no-referrer" hidden />
           <strong id="tab-card-title"></strong>
           <span class="muted tab-card-place" id="tab-card-place"></span>
@@ -418,6 +419,10 @@
           <label class="check">
             <input type="checkbox" id="tab-preview" />
             <span>タブに標準を合わせたら、小窓で中身を見せる</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="tab-preview-live" />
+            <span>その小窓に、ページそのものを映す（見ている間だけ動きます）</span>
           </label>
           <label class="check">
             <input type="checkbox" id="tab-preview-loads" />

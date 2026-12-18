@@ -72,6 +72,18 @@ app.whenReady().then(async () => {
       const got = await win.webContents.executeJavaScript(extra).catch(() => 'null');
       console.log('EXTRA ' + got);
     }
+
+    // --step= を並べた分だけ順に動かし、そのたびに --extra= の答えを書き出す。
+    // 「覗いて、閉じて、開く」のように、移り変わりを見たいとき用
+    const steps = process.argv.filter((a) => a.startsWith('--step=')).map((a) => a.slice(7));
+    for (let i = 0; i < steps.length; i++) {
+      await win.webContents.executeJavaScript(steps[i]).catch((err) => {
+        console.log('STEPERR ' + String((err && err.message) || err));
+      });
+      await wait(2000);
+      const got = extra ? await win.webContents.executeJavaScript(extra).catch(() => 'null') : 'null';
+      console.log(`STEP${i} ` + got);
+    }
   } catch (err) {
     console.log('ERROR ' + String((err && err.message) || err));
   }

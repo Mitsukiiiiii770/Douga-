@@ -58,16 +58,32 @@ const preview = require('../src/shared/tab-preview');
   check('説明を出す', told.text === 'これは 説明です', told.text);
   check('もう聞きにいかない', told.ask === false);
 
-  const blank = preview.cardFor({ title: 'あ', url: 'https://a.example/', ready: true });
+  // ページそのものを映すなら絵は要らないので、聞きに行くのは映さないときだけ
+  const still = { live: false };
+  const blank = preview.cardFor({ title: 'あ', url: 'https://a.example/', ready: true }, still);
   check('控えが無ければ聞きにいく', blank.ask === true);
   check('聞く前は説明を出さない', blank.text === '');
-  const shot = preview.cardFor({ url: 'https://a.example/', ready: true, shot: 'data:image/png;base64,x' });
+  const shot = preview.cardFor(
+    { url: 'https://a.example/', ready: true, shot: 'data:image/png;base64,x' },
+    still
+  );
   check('控えの絵があれば聞かない', shot.ask === false);
-  check('準備前のタブには聞かない', preview.cardFor({ url: 'https://a.example/' }).ask === false);
+  check('準備前のタブには聞かない', preview.cardFor({ url: 'https://a.example/' }, still).ask === false);
   check(
     'まだ開いていないタブには聞かない',
-    preview.cardFor({ waiting: 'https://a.example/', ready: true }).ask === false
+    preview.cardFor({ waiting: 'https://a.example/', ready: true }, still).ask === false
   );
+
+  group('ページそのものを映すとき');
+  const open2 = preview.cardFor({ url: 'https://a.example/', ready: true }, {});
+  check('読み込み済みなら映す', open2.live === true);
+  check('映すなら中身は聞かない', open2.ask === false, '絵が要らないので、聞く必要もない');
+  check(
+    'まだ開いていないタブは映せない',
+    preview.cardFor({ waiting: 'https://a.example/', ready: true }, {}).live === false
+  );
+  check('準備前のタブも映せない', preview.cardFor({ url: 'https://a.example/' }, {}).live === false);
+  check('切ってあれば映さない', preview.cardFor({ url: 'https://a.example/', ready: true }, still).live === false);
   check(
     '控えの絵の方を先に出す',
     preview.cardFor({
