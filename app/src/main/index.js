@@ -5,6 +5,8 @@ const path = require('path');
 const {
   app,
   BrowserWindow,
+  Menu,
+  clipboard,
   ipcMain,
   dialog,
   shell,
@@ -31,6 +33,7 @@ const clipboardWatch = require('./clipboard-watch');
 const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
 const adSkip = require('../shared/ad-skip');
+const contextMenu = require('../shared/context-menu');
 const danmaku = require('../shared/danmaku');
 const widgets = require('../shared/widgets');
 const home = require('./home');
@@ -110,6 +113,13 @@ function createWindow() {
       });
     });
 
+    // 右クリックの品書き。
+    //
+    // webview は何もしないと右クリックで何も出ない。ブラウザとして使う以上、
+    // 戻る・コピー・貼り付けが無いのは困る。とくに貼り付けが無いと、
+    // ログイン画面でパスワードを手で打つことになる。
+    contents.on('context-menu', (_e, params) => showContextMenu(contents, params, true));
+
     // 生配信のコメントを映像の上に流す。
     //
     // コメント欄が別のフレームに入っている作りがあるので、
@@ -136,6 +146,11 @@ function createWindow() {
     });
   });
 
+  // 本体の画面にも出す。アドレス欄や設定の入力で貼り付けができないのは不便
+  mainWindow.webContents.on('context-menu', (_e, params) =>
+    showContextMenu(mainWindow.webContents, params, false)
+  );
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -152,6 +167,73 @@ function refreshDanmaku() {
     for (const frame of contents.mainFrame.framesInSubtree) {
       frame.executeJavaScript(script).catch(() => {});
     }
+  }
+}
+
+/**
+ * 右クリックの品書きを出す。
+ *
+ * 何を出すかは shared/context-menu が決める。ここは押されたときに動くだけ。
+ */
+function showContextMenu(contents, params, inBrowser) {
+  const items = contextMenu.build(params, {
+    inBrowser,
+    canGoBack: contents.navigationHistory
+      ? contents.navigationHistory.canGoBack()
+      : contents.canGoBack(),
+    canGoForward: contents.navigationHistory
+      ? contents.navigationHistory.canGoForward()
+      : contents.canGoForward()
+  });
+
+  const template = items.map((item) => {
+    if (item.type === 'separator') return { type: 'separator' };
+    if (item.role) return { role: item.role, label: item.label, enabled: item.enabled !== false };
+    return {
+      label: item.label,
+      enabled: item.enabled !== false,
+      click: () => runMenuAction(contents, item, params)
+    };
+  });
+  Menu.buildFromTemplate(template).popup({ window: mainWindow });
+}
+
+function runMenuAction(contents, item, params) {
+  const back = contents.navigationHistory || contents;
+  switch (item.id) {
+    case 'search':
+      send('browse:menu', { action: 'search', value: item.value });
+      break;
+    case 'open-tab':
+      send('browse:open-tab', item.value);
+      break;
+    case 'copy-link':
+    case 'copy-image-link':
+    case 'copy-page':
+      if (item.value) clipboard.writeText(item.value);
+      break;
+    case 'save-image':
+      // Douga の保存先に落とす。ブラウザからの取得と同じ道を通る
+      if (item.value) contents.downloadURL(item.value);
+      break;
+    case 'capture':
+    case 'bookmark':
+      send('browse:menu', { action: item.id });
+      break;
+    case 'back':
+      back.goBack();
+      break;
+    case 'forward':
+      back.goForward();
+      break;
+    case 'reload':
+      contents.reload();
+      break;
+    case 'inspect':
+      contents.inspectElement(params.x || 0, params.y || 0);
+      break;
+    default:
+      break;
   }
 }
 

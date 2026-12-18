@@ -21,6 +21,9 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- Right-click menus. The in-app browser had none at all, so there was no way to paste
+  into a login form, go back, open a link in a new tab, save an image or reach the
+  inspector. The menu adapts to what was clicked and also covers the app's own inputs
 - Editor tab, wired but not yet filled: the gifmaker loader (download, SHA-256 check,
   version pinning, rollback, iframe host) was generalised so a second external tool can
   be hosted the same way. Opening the tab shows the "not installed yet" notice until the

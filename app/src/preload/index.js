@@ -119,6 +119,7 @@ contextBridge.exposeInMainWorld('douga', {
     isBookmarked: (url) => ipcRenderer.invoke('browse:isBookmarked', url),
     onOpenTab: listen('browse:open-tab'),
     onShortcut: listen('browse:shortcut'),
+    onMenu: listen('browse:menu'),
     // 画面側にフォーカスがあるときは、こちらで判定する
     shortcutFor: (event) => shortcutsShared.fromDom(event),
     cookies: (urls) => ipcRenderer.invoke('browse:cookies', urls),

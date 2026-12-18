@@ -32,6 +32,7 @@ const suites = [
   'release-notes.test.js',
   'search.test.js',
   'adblock.test.js',
+  'context-menu.test.js',
   'ad-skip.test.js',
   'url-key.test.js',
   'danmaku.test.js',

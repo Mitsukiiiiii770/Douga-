@@ -2284,6 +2284,16 @@ function runBrowseShortcut(action) {
   }
 }
 
+/** 右クリックの品書きから来る。中身は画面側が知っているものだけ */
+api.browse.onMenu(({ action, value }) => {
+  if (action === 'capture') return captureCurrentTab();
+  if (action === 'bookmark') return $('browse-star').click();
+  if (action === 'search' && value) {
+    showTab('browse');
+    navigateBrowse(value);
+  }
+});
+
 api.browse.onShortcut((action) => {
   if (!document.querySelector('.panel[data-panel="browse"]').classList.contains('is-active')) return;
   runBrowseShortcut(action);
