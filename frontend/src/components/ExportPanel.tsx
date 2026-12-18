@@ -99,13 +99,13 @@ export default function ExportPanel({
           </div>
           <p className="muted">
             {job.state === "running" && `書き出しています… ${job.percent}%`}
-            {job.state === "done" && "できました。"}
+            {job.state === "done" && "書き出しました。"}
             {job.state === "canceled" && "中止しました。"}
             {job.state === "failed" && job.message}
             {job.state === "done" && job.output && (
               <>
                 {" "}
-                <button onClick={() => api.reveal(job.output!)}>フォルダで見る</button>
+                <button onClick={() => api.reveal(job.output!)}>保存先を開く</button>
               </>
             )}
           </p>

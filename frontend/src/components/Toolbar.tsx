@@ -55,7 +55,7 @@ export default function Toolbar({
 
   const addTelop = () =>
     onTelop({
-      key: newKey("t"), text: "ここに文字", start: at, end: Math.min(at + 3, Math.max(total, at + 3)),
+      key: newKey("t"), text: "テロップの文字", start: at, end: Math.min(at + 3, Math.max(total, at + 3)),
       size: 48, color: "#ffffff", outlineColor: "#000000", outline: 3, align: "bottom", margin: 48,
     });
 
@@ -141,21 +141,21 @@ export default function Toolbar({
 
   return (
     <div className="toolbar">
-      <button onClick={addTelop}>＋ テロップ</button>
+      <button onClick={addTelop}>テロップを追加</button>
 
       <input ref={image} type="file" accept="image/*" multiple hidden
         onChange={(e) => takeImage(e.target.files)} />
-      <button onClick={() => image.current?.click()}>＋ 画像</button>
+      <button onClick={() => image.current?.click()}>画像を追加</button>
 
       <input ref={sound} type="file" accept="audio/*" multiple hidden
         onChange={(e) => takeSound(e.target.files)} />
-      <button onClick={() => sound.current?.click()}>＋ 音</button>
+      <button onClick={() => sound.current?.click()}>音声を追加</button>
 
       <input ref={mouth} type="file" accept="image/*" multiple hidden
         onChange={(e) => takeMouth(e.target.files)} />
       <button onClick={() => mouth.current?.click()} disabled={!audio.length}
         title={audio.length ? "閉じた口 → 開いた口 の順に 2 枚以上" : "先に音か読み上げを足してください"}>
-        ＋ 口パク
+        口パクを追加
       </button>
 
       <span className="grow" />
@@ -165,10 +165,10 @@ export default function Toolbar({
           <select value={who} onChange={(e) => setWho(Number(e.target.value))}>
             {speakers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <input type="text" value={line} placeholder="読み上げる文"
+          <input type="text" value={line} placeholder="読み上げる文章"
             onChange={(e) => setLine(e.target.value)} />
           <button onClick={say} disabled={busy || !line.trim()}>
-            {busy ? "作っています…" : "＋ 読み上げ"}
+            {busy ? "作っています…" : "読み上げを追加"}
           </button>
         </>
       ) : (

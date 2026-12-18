@@ -91,8 +91,8 @@ export default function TrackView({
         <strong>タイムライン</strong>
         <span className="muted">全体 {clock(total)}</span>
         <span className="grow" />
-        <button onClick={() => onZoom(Math.max(0.25, zoom / 1.5))} title="縮める">－</button>
-        <button onClick={() => onZoom(Math.min(8, zoom * 1.5))} title="広げる">＋</button>
+        <button onClick={() => onZoom(Math.max(0.25, zoom / 1.5))} title="表示を縮める">－</button>
+        <button onClick={() => onZoom(Math.min(8, zoom * 1.5))} title="表示を広げる">＋</button>
       </div>
 
       <div className="tracks-body" ref={lane}>

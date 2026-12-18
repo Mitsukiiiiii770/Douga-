@@ -1,6 +1,6 @@
 [project]
 name = "editor"
-version = "0.6.0"
+version = "0.6.1"
 description = "ダウンロードした動画を切って・つないで・テロップを入れる、自分専用のローカルWebアプリ"
 requires-python = ">=3.12,<3.13"
 dependencies = [

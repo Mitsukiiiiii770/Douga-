@@ -24,7 +24,7 @@ export const TRACKS: { kind: Kind; name: string }[] = [
   { kind: "clip", name: "動画" },
   { kind: "telop", name: "テロップ" },
   { kind: "overlay", name: "画像" },
-  { kind: "audio", name: "音" },
+  { kind: "audio", name: "音声" },
   { kind: "mouth", name: "口パク" },
 ];
 

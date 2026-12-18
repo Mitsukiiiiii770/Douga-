@@ -44,23 +44,23 @@ export default function PreviewPanel({
   return (
     <section className="panel">
       <div className="row">
-        <h3 className="grow">実物で確かめる</h3>
+        <h3 className="grow">プレビュー書き出し</h3>
         <label className="muted">
-          この位置から
+          開始位置
           <input type="number" step={0.5} min={0} max={Math.max(total, 0)} value={at}
             onChange={(e) => setAt(Number(e.target.value))} />
         </label>
         <label className="muted">
-          秒ぶん
+          長さ（秒）
           <input type="number" step={1} min={1} max={15} value={seconds}
             onChange={(e) => setSeconds(Number(e.target.value))} />
         </label>
         <button onClick={run} disabled={busy || !total}>
-          {busy ? "作っています…" : "ここを確かめる"}
+          {busy ? "作っています…" : "この範囲を書き出す"}
         </button>
       </div>
       <p className="muted">
-        実物と同じ道のりで作ります。保存先には残りません。
+        書き出しと同じ手順で作ります。保存先には残りません。
       </p>
       {url && <video src={url} controls autoPlay />}
     </section>
