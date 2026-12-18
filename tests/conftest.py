@@ -27,6 +27,7 @@ def samples() -> dict[str, Path]:
         "talk": SAMPLES / "talk.wav",
         "mouth0": SAMPLES / "mouth0.png",
         "mouth1": SAMPLES / "mouth1.png",
+        "animation": SAMPLES / "animation.gif",
     }
     if not made["sound"].is_file():
         _make([
@@ -73,4 +74,7 @@ def samples() -> dict[str, Path]:
         if not made[key].is_file():
             _make(["-f", "lavfi", "-i", f"color=c={color}:s=60x40,format=rgba",
                    "-frames:v", "1", str(made[key])])
+    if not made["animation"].is_file():
+        # 動く画像。続けて出す指定の名前が png などと違う
+        _make(["-f", "lavfi", "-i", "testsrc=duration=1:size=60x40:rate=10", str(made["animation"])])
     return made

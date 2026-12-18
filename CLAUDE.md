@@ -54,9 +54,13 @@ Dougaの「編集」タブの中で動く。処理はすべて自分のPC内で�
 - `/api/state` は長さ・大きさ・音の有無まで返す。画面はここから拾うので、名前だけ返すと
   長さが分からないまま組み立てが始まり、画面じゅうが NaN になる（実際にそうなった）
 - 画面の時刻は必ず `clock()` を通す。数でない値をそのまま出さない
-- 画面は「1 使うところを選ぶ → 2 並び → 3 書き出す」の順に並べ、それ以外は畳む。
-  全部を一度に出すと、最初に何を押せばいいか分からない
-- 最初の一手は「まるごと並びに入れる」。削るのは後からできる
+- 画面は編集ソフトの形にする。上に見る所、下に段ごとのタイムライン、右に選んだものの設定。
+  一覧を縦に並べる形では、いつ何が出るのかが分からない
+- テロップと画像は動画の上に重ねて見せる。別々に出すと、どう見えるのかが分からない
+- 動画の段はつまんで動かせない（engine はつないだ順に書き出す）。時刻を持つものだけ動かせる
+- つまんで動かした値は 0.05 秒きざみに丸める。5.033333… が設定の欄に入ると読めない
+- 続けて出す画像の指定は形式によって名前が違う。GIF に `-loop` を渡すと
+  「Option loop not found」で書き出しがまるごと失敗する。GIF は `-ignore_loop 0`
 - 画面を変えたら、実際に開いて目で見る（`npm run build` → バックエンドを立てて Playwright で
   撮る）。組み立てが通ることと、使えることは別
 - 画面に重ねる当たり付けと、実物での確認は分ける。ブラウザの描き方は実物と必ずどこか違うので、
@@ -121,8 +125,8 @@ editor/
 │  ├─ version.py
 │  └─ setup/              # start.batが出す日本語の文
 ├─ frontend/src/          # App.tsx, api.ts, components/（Timeline, TelopPanel,
-│                         #   OverlayPanel, AudioPanel, MouthPanel, Layout,
-│                         #   PreviewPanel, ExportPanel）
+│                         #   Stage, TrackView, Inspector, Toolbar,
+│                         #   PreviewPanel, ExportPanel）、items.ts
 ├─ integration/           # 組み込みの約束
 ├─ scripts/release.py     # 配布物
 ├─ tests/

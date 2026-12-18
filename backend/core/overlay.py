@@ -68,16 +68,20 @@ def position(anchor: str, x: float, y: float) -> tuple[str, str]:
 def input_args(overlay: Overlay, fps: int, seconds: float) -> list[str]:
     """画像を入力として渡す引数。
 
-    1 枚きりの画像をそのまま渡すと 1 コマで終わる。loop で続けて出すが、
+    1 枚きりの画像をそのまま渡すと 1 コマで終わる。続けて出すよう指定するが、
     それだけだと終わりの無い入力になり、ffmpeg が書き出しを終えられない
     （本編が終わっても待ち続ける）。-t で本編の長さに区切る。
+
+    続けて出す指定は形式によって名前が違う。GIF は gif の読み取りが受け持ち、
+    `-loop` を渡すと「Option loop not found」で止まる。`-ignore_loop 0` が
+    GIF 側の言い方。ここを間違えると、書き出しがまるごと失敗する。
     """
-    return [
-        "-loop", "1",
-        "-framerate", str(fps),
-        "-t", f"{max(seconds, 0.1):g}",
-        "-i", str(Path(overlay.source).resolve()),
-    ]
+    source = Path(overlay.source)
+    if source.suffix.lower() == ".gif":
+        repeat = ["-ignore_loop", "0"]
+    else:
+        repeat = ["-loop", "1", "-framerate", str(fps)]
+    return [*repeat, "-t", f"{max(seconds, 0.1):g}", "-i", str(source.resolve())]
 
 
 def steps(overlay: Overlay, index: int, at: int, base: str, out: str, canvas_width: int) -> list[str]:

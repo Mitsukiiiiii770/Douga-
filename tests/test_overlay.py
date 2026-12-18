@@ -167,3 +167,33 @@ class Test実際に重なるか:
         with pytest.raises(EditorError) as e:
             render(timeline, tmp_path / "x.mp4")
         assert "見つかりません" in str(e.value)
+
+
+class TestGIF:
+    """GIF は続けて出す指定の名前が違う。
+
+    `-loop` を渡すと gif の読み取りが「Option loop not found」で止まり、
+    書き出しがまるごと失敗する。実際にそうなった。
+    """
+
+    def test_gif_には_loop_を渡さない(self, samples):
+        from backend.core.overlay import Overlay, input_args
+
+        args = input_args(Overlay(source=samples["animation"], start=0, end=1), 30, 2)
+        assert "-loop" not in args
+        assert "-ignore_loop" in args and args[args.index("-ignore_loop") + 1] == "0"
+
+    def test_png_にはこれまでどおり(self, samples):
+        from backend.core.overlay import Overlay, input_args
+
+        args = input_args(Overlay(source=samples["stamp"], start=0, end=1), 30, 2)
+        assert "-loop" in args and "-ignore_loop" not in args
+
+    def test_gif_を重ねて書き出せる(self, samples, tmp_path):
+        timeline = timeline_from({
+            "clips": [{"source": str(samples["silent"]), "start": 0, "end": 2}],
+            "overlays": [{"source": str(samples["animation"]), "start": 0, "end": 2}],
+            "width": 320, "height": 180, "fps": 10,
+        })
+        out = render(timeline, tmp_path / "gif.mp4")
+        assert out.is_file() and probe(out).duration > 1.5

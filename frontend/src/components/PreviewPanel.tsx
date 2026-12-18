@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Build } from "../api";
 
 /**
@@ -10,13 +10,18 @@ import { api, type Build } from "../api";
 export default function PreviewPanel({
   build,
   total,
+  at: playhead,
   onError,
 }: {
   build: () => Build;
   total: number;
+  at: number;
   onError: (message: string) => void;
 }) {
   const [at, setAt] = useState(0);
+
+  // いま見ている所を既定にする。数字を入れ直させない
+  useEffect(() => setAt(Math.max(0, Math.round(playhead * 10) / 10)), [playhead]);
   const [seconds, setSeconds] = useState(4);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +44,7 @@ export default function PreviewPanel({
   return (
     <section className="panel">
       <div className="row">
-        <span className="grow" />
+        <h3 className="grow">実物で確かめる</h3>
         <label className="muted">
           この位置から
           <input type="number" step={0.5} min={0} max={Math.max(total, 0)} value={at}

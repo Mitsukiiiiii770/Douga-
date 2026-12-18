@@ -57,7 +57,7 @@ export default function ExportPanel({
   return (
     <section className="panel">
       <div className="row">
-        <h2 className="grow">3. 書き出す</h2>
+        <h3 className="grow">書き出す</h3>
         <select
           value={current < 0 ? 0 : current}
           onChange={(e) => {
