@@ -2006,10 +2006,13 @@ $('gifclip-on').addEventListener('change', async (event) => {
 
 /* ---------------- ダウンロードタブの札 ---------------- */
 
-/** ブラウザタブに切り替えて、そこへ移動する。札から飛ぶときに使う */
+/** ホームの札から、新しいタブでそのサイトを開く */
 function openInBrowse(url) {
   showTab('browse');
-  navigateBrowse(url);
+  // ホームの札は必ず新しいタブで開く。見ていたページを押し退けない
+  const tab = createTab({ url });
+  // タブが上限のときだけ、今のタブで開く。押しても何も起きないよりはよい
+  if (!tab) navigateBrowse(url);
 }
 
 /**

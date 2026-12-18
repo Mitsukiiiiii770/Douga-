@@ -134,6 +134,37 @@ check('小窓が出る', card && card.hidden === false, card);
 check('題が入る', card && card.title && card.title !== '新しいタブ', card);
 check('行き先が入る', card && card.place === 'example.net/two', card);
 
+group('ホームの札を押したとき');
+const tile = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: {
+    tabs: [{ url: 'https://example.com/one' }, { url: 'https://example.net/two' }],
+    activeIndex: 0,
+  },
+  then: "openInBrowse('https://example.org/')",
+});
+const opened = tile.after || [];
+check('新しいタブが増える', opened.length === 3, opened);
+check('そこが開く', opened[2] && opened[2].url === 'https://example.org/', opened[2]);
+check(
+  '見ていたページは残る',
+  opened[0] && opened[0].url === 'https://example.com/one',
+  opened[0],
+);
+
+group('ホームの札を押したが、タブが上限のとき');
+const full = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 2 },
+  session: {
+    tabs: [{ url: 'https://example.com/one' }, { url: 'https://example.net/two' }],
+    activeIndex: 0,
+  },
+  then: "openInBrowse('https://example.org/')",
+});
+const capped = full.after || [];
+check('増やさない', capped.length === 2, capped);
+check('今のタブで開く', capped[0] && capped[0].url === 'https://example.org/', capped[0]);
+
 group('開き直さない設定のとき');
 const fresh = openCase({
   settings: { restoreTabs: false, browseHomePage: 'https://example.org/', maxBrowseTabs: 5 },
