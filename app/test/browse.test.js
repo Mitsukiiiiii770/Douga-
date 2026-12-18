@@ -116,12 +116,21 @@ const appJs = fs.readFileSync(path.join(RENDERER, 'app.js'), 'utf8');
   );
   check(
     '準備ができたら待っていた行き先へ行く',
-    /tab\.ready = true;[\s\S]{0,120}goWaiting\(tab\)/.test(appJs)
+    /tab\.ready = true;[\s\S]{0,240}goWaiting\(tab\)/.test(appJs)
   );
   check(
-    '裏のタブは開かれるまで読み込まない',
-    /const later = !focus[\s\S]{0,200}browseState\.loadTabsNow/.test(appJs),
-    '見てもいないのに動画が鳴り出す'
+    '裏のタブの扱いは設定で決める',
+    /const plan = api\.browse\.tabPlan\(browseState\.tabMode, focus\)/.test(appJs),
+    '読み込まないと題が分からず、そのまま読み込むと鳴り出す'
+  );
+  check(
+    '裏で読み込むタブは音を消す',
+    /if \(tab\.autoMuted\) setMuted\(tab, true\)/.test(appJs)
+  );
+  check(
+    '表に出したら音を戻す',
+    /tab\.autoMuted = false;[\s\S]{0,40}setMuted\(tab, false\)/.test(appJs),
+    '利用者が自分で消した音は戻さない'
   );
   check(
     '開いたときに初めて行く',

@@ -77,12 +77,39 @@ check(
   tabs[0] && tabs[0].title !== '新しいタブ',
   '準備ができる前に行き先を入れると、白紙のまま残る',
 );
-check('2 枚目は開くまで読み込まない', tabs[1] && tabs[1].waiting === 'https://example.net/two', tabs[1]);
-check('2 枚目にも行き先の名前が出る', tabs[1] && tabs[1].title === 'example.net', tabs[1]);
+check(
+  '2 枚目も読み込む（題を出すため）',
+  tabs[1] && tabs[1].url === 'https://example.net/two',
+  tabs[1],
+);
+check(
+  '2 枚目の題が入る',
+  tabs[1] && tabs[1].title !== '新しいタブ' && tabs[1].title !== 'example.net',
+  '読み込まないと、タブに出せるのが行き先の名前だけになる',
+);
+check('2 枚目は音を消しておく', tabs[1] && tabs[1].muted === true, tabs[1]);
+check('1 枚目は音を消さない', tabs[0] && tabs[0].muted === false, tabs[0]);
 
 const after = back.after || [];
-check('開けば読み込む', after[1] && after[1].url === 'https://example.net/two', after[1]);
-check('待ちが残らない', after[1] && after[1].waiting === null, after[1]);
+check('表に出したら音を戻す', after[1] && after[1].muted === false, after[1]);
+
+group('「開くまで読み込まない」を選んだとき');
+const lazy = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5, backgroundTabs: 'defer' },
+  session: {
+    tabs: [{ url: 'https://example.com/one' }, { url: 'https://example.net/two' }],
+    activeIndex: 0,
+  },
+  then: 'activateTab(browseTabs[1])',
+});
+const held = lazy.tabs || [];
+check('2 枚目は読み込まない', held[1] && held[1].waiting === 'https://example.net/two', held[1]);
+check('行き先の名前を出す', held[1] && held[1].title === 'example.net', held[1]);
+check(
+  '開けば読み込む',
+  (lazy.after || [])[1] && lazy.after[1].url === 'https://example.net/two',
+  (lazy.after || [])[1],
+);
 
 group('開き直さない設定のとき');
 const fresh = openCase({

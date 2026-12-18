@@ -30,9 +30,9 @@ anything not yet tagged lives under Unreleased.
 - The window reopens at the size and position it was closed at, and remembers whether
   it was maximised. Saved bounds are clamped back onto a visible display, so unplugging
   a monitor can't leave the window somewhere unreachable
-- Background tabs don't load until they are opened. Opening a YouTube link in the
-  background used to start playing it; now the tab just sits in the strip until shown.
-  Restored tabs work the same way, so startup doesn't fetch every page at once
+- Background tabs load muted instead of not loading at all, so the strip shows real
+  titles rather than just a hostname; the sound comes back when the tab is brought
+  forward. Three modes are selectable (muted, don't load, load normally)
 - New tabs open in the background. Being yanked away mid-read is the most disruptive
   thing a browser can do; the tab just appears in the strip. A setting switches it back,
   and a middle/ctrl-click always stays in the background regardless

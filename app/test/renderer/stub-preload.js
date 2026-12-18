@@ -71,21 +71,38 @@ for (const line of body.split('\n')) {
   if (line.startsWith('  },')) current = null;
 }
 
+/*
+ * その場で答えを返す窓口は、本物の中身をそのまま使う。
+ * 作り物の答え（null）を返すと、画面は「読み込まない」側に倒れ、
+ * 検査が本物の振る舞いを見なくなる。実際それで通っていた。
+ */
+const shared = (name) => require(path.join(__dirname, '..', '..', 'src', 'shared', name));
+const newTabShared = shared('new-tab');
+const backgroundTabs = shared('background-tabs');
+const searchShared = shared('search');
+const shortcutsShared = shared('shortcuts');
+const loginBlocks = shared('login-blocks');
+const widgetsShared = shared('widgets');
+
+api.browse.newTab = (p) => newTabShared.normalize(p);
+api.browse.focusNewTab = (d, setting) => newTabShared.shouldFocus(d, setting);
+api.browse.tabModes = () => backgroundTabs.MODES;
+api.browse.tabMode = (settings) => backgroundTabs.modeFrom(settings);
+api.browse.tabPlan = (mode, focus) => backgroundTabs.planFor(mode, focus);
+api.browse.resolveNavigation = (raw, template) => searchShared.resolveNavigation(raw, template);
+api.browse.searchEngines = () => searchShared.ENGINES;
+api.browse.shortcutFor = (event) => shortcutsShared.fromDom(event);
+api.browse.loginBlock = (url) => loginBlocks.loginBlock(url);
+api.home.normalize = (x) => widgetsShared.normalizeLayout(x);
+api.home.available = (x) => widgetsShared.available(x);
+api.home.infoFor = (x) => widgetsShared.infoFor(x);
+
 // この 3 つだけは、確かめたい中身に合わせる
 api.settings.get = async () => SETTINGS;
 api.settings.set = async () => SETTINGS;
 api.settings.folderPatterns = () => [];
 api.browse.lastSession = async () => SESSION;
-api.browse.loginBlock = () => null;
-api.browse.resolveNavigation = (raw) => raw;
-api.browse.shortcutFor = () => null;
-api.browse.searchEngines = () => [];
-api.browse.newTab = (p) => (typeof p === 'string' ? { url: p, disposition: '' } : p);
-api.browse.focusNewTab = () => false;
 api.jobs.list = async () => [];
-api.home.infoFor = () => null;
-api.home.available = () => [];
-api.home.normalize = (x) => x || [];
 api.gifClip.formatBytes = () => '';
 api.gifClip.estimate = () => 0;
 api.gifClip.warnFor = () => '';

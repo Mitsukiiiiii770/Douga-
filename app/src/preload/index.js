@@ -5,6 +5,7 @@ const loginBlocks = require('../shared/login-blocks');
 const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
 const newTabShared = require('../shared/new-tab');
+const backgroundTabs = require('../shared/background-tabs');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -122,6 +123,10 @@ contextBridge.exposeInMainWorld('douga', {
     // 新しいタブの開き方。判断は共通のものを使う
     newTab: (payload) => newTabShared.normalize(payload),
     focusNewTab: (disposition, setting) => newTabShared.shouldFocus(disposition, setting),
+    // 裏のタブをどう扱うか
+    tabModes: () => backgroundTabs.MODES,
+    tabMode: (settings) => backgroundTabs.modeFrom(settings),
+    tabPlan: (mode, focus) => backgroundTabs.planFor(mode, focus),
     onShortcut: listen('browse:shortcut'),
     onMenu: listen('browse:menu'),
     // 画面側にフォーカスがあるときは、こちらで判定する

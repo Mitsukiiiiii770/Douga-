@@ -98,9 +98,9 @@ const DEFAULTS = {
   // 新しいタブを開いたとき、すぐそちらを表示するか。
   // 既定は裏で開く（読んでいる途中で画面が変わるのは邪魔）
   focusNewTab: false,
-  // 裏で開いたタブも、すぐ読み込むか。
-  // 既定は開くまで読み込まない（見てもいないのに動画が鳴り出す）
-  loadTabsNow: false,
+  // 裏で開いたタブの扱い。muted / defer / full
+  // 既定は「音を消して読み込む」（題は見たいが、鳴ってほしくはない）
+  backgroundTabs: 'muted',
   // アプリ内ブラウザを開いたときに表示するページ
   browseHomePage: 'https://www.google.com',
   // アドレス欄に URL 以外を入れたときの検索先。%s が検索語に置き換わる

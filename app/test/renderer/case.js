@@ -40,8 +40,11 @@ app.whenReady().then(async () => {
 
   const read = () =>
     win.webContents.executeJavaScript(
-      'JSON.stringify(browseTabs.map((t) => ' +
-        '({ title: t.title, url: t.url, waiting: t.waiting || null })))',
+      'JSON.stringify(browseTabs.map((t) => {' +
+        'let muted = null;' +
+        'try { muted = t.view.isAudioMuted(); } catch { muted = null; }' +
+        'return { title: t.title, url: t.url, waiting: t.waiting || null, muted };' +
+        '}))',
     );
 
   try {

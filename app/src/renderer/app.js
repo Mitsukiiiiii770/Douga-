@@ -774,7 +774,7 @@ async function loadSettings() {
   $('restore-tabs').checked = s.restoreTabs === true;
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('focus-new-tab').checked = s.focusNewTab === true;
-  $('load-tabs-now').checked = s.loadTabsNow === true;
+  fillTabModes(api.browse.tabMode(s));
   $('history-remove-all').checked = s.historyRemoveAll === true;
   /* ===== GIF切り出し ここから ===== */
   $('gifclip-on').checked = s.gifClip !== false;
@@ -1038,7 +1038,7 @@ const browseState = {
   showBookmarkBar: true,
   restoreTabs: false,
   focusNewTab: false,
-  loadTabsNow: false
+  tabMode: 'muted'
 };
 
 /**
@@ -1087,11 +1087,13 @@ function createTab({ url = null, view = null, focus = true } = {}) {
   // 白紙から始めると何をすればよいか分かりにくいので、最初のページを決めておく
   const target = url === null ? browseState.homePage : url;
 
-  // 裏で開くタブは、開かれるまで読み込まない。
+  // 裏で開くタブの扱い。
   //
-  // 読み込むと、見てもいないのに動画が鳴り出す。通信も CPU も使う。
-  // 置いておくだけにして、表に出たときに初めて行く。
-  const later = !focus && !view && !!target && !browseState.loadTabsNow;
+  // そのまま読み込むと、見てもいないのに動画が鳴り出す。かといって
+  // 読み込まないと題が分からず、タブに出せるのが「youtube.com」だけになる。
+  // 既定は「音を消して読み込む」。
+  const plan = api.browse.tabPlan(browseState.tabMode, focus);
+  const later = !plan.load && !!target;
 
   const element = view || makeWebview(partition, later ? null : target);
   if (!view) browseHost().appendChild(element);
@@ -1110,7 +1112,9 @@ function createTab({ url = null, view = null, focus = true } = {}) {
     // HTML に書いてある 1 枚目は、about:blank を読み込んでいる最中に
     // 渡されるので、その場で src を入れても効かない。前回のタブを
     // 開き直したとき、1 枚目だけ白紙のままになっていた。
-    waiting: later || view ? target : null
+    waiting: later || view ? target : null,
+    // こちらで消した音か。利用者が自分で消した音は戻さない
+    autoMuted: plan.muted
   };
   browseTabs.push(tab);
   tab.url = target || '';
@@ -1143,6 +1147,8 @@ function wireTab(tab) {
       /* 取れなければ仕分けできないが、表示自体は動く */
     }
     tab.ready = true;
+    // 裏で読み込むタブは音を消す。見てもいない動画が鳴り出さないように
+    if (tab.autoMuted) setMuted(tab, true);
     // 準備ができるのを待っていた行き先があれば、ここで行く
     if (tab === activeTab) goWaiting(tab);
   });
@@ -1211,10 +1217,24 @@ function goWaiting(tab) {
   tab.view.src = target;
 }
 
+/** 音を消す・戻す。準備前に呼ぶと例外になるので包む */
+function setMuted(tab, muted) {
+  try {
+    tab.view.setAudioMuted(muted);
+  } catch {
+    /* まだ受け付けない。表に出すときにもう一度試みる */
+  }
+}
+
 function activateTab(tab) {
   activeTab = tab;
   // 開かれるまで待っていたタブは、ここで初めて読み込む
   goWaiting(tab);
+  // こちらで消した音は、表に出したら戻す
+  if (tab && tab.autoMuted) {
+    tab.autoMuted = false;
+    setMuted(tab, false);
+  }
   for (const other of browseTabs) other.view.hidden = other !== tab;
   renderTabs();
   syncUrlBar();
@@ -1302,7 +1322,7 @@ async function initBrowse() {
     if (cfg.searchUrl) browseState.searchUrl = cfg.searchUrl;
     browseState.showBookmarkBar = cfg.showBookmarkBar !== false;
     browseState.focusNewTab = cfg.focusNewTab === true;
-    browseState.loadTabsNow = cfg.loadTabsNow === true;
+    browseState.tabMode = api.browse.tabMode(cfg);
     browseState.restoreTabs = cfg.restoreTabs === true;
   } catch {
     /* 既定のままでよい */
@@ -2977,9 +2997,23 @@ $('focus-new-tab').addEventListener('change', async (event) => {
   await api.settings.set({ focusNewTab: event.target.checked });
 });
 
-$('load-tabs-now').addEventListener('change', async (event) => {
-  browseState.loadTabsNow = event.target.checked;
-  await api.settings.set({ loadTabsNow: event.target.checked });
+/** 裏のタブの扱い。選べる中身は共通のものから作る */
+function fillTabModes(current) {
+  const select = $('background-tabs');
+  if (select.children.length === 0) {
+    for (const mode of api.browse.tabModes()) {
+      const option = document.createElement('option');
+      option.value = mode.id;
+      option.textContent = mode.name;
+      select.appendChild(option);
+    }
+  }
+  select.value = current;
+}
+
+$('background-tabs').addEventListener('change', async (event) => {
+  browseState.tabMode = event.target.value;
+  await api.settings.set({ backgroundTabs: event.target.value });
 });
 
 $('show-bookmark-bar').addEventListener('change', async (event) => {
