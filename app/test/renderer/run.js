@@ -293,9 +293,19 @@ const seek = openCase({
     '    " const real = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);" +' +
     '    " navigator.mediaSession.setActionHandler = (name, fn) => {" +' +
     '    "   window.__acts[name] = fn; return real(name, fn); }; })()");' +
+    // 位置を伝えたかどうかも控える
+    '  await ask("(() => { const ms = navigator.mediaSession;" +' +
+    '    " const real = ms.setPositionState && ms.setPositionState.bind(ms);" +' +
+    '    " ms.setPositionState = (state) => { window.__pos = state;" +' +
+    '    "   return real ? real(state) : undefined; }; })()");' +
     '  document.getElementById("browse-pip").click();' +
     '  await wait(1500);' +
     '  const names = JSON.parse(await ask("JSON.stringify(Object.keys(window.__acts || {}))"));' +
+    // 中身が関数かどうかも見る。null を入れた名前はボタンが出ない
+    '  const live = JSON.parse(await ask("JSON.stringify(Object.keys(window.__acts || {})" +' +
+    '    ".filter((k) => typeof window.__acts[k] === \'function\'))"));' +
+    // シークバーは、いま何秒目かを伝えて、はじめて出る
+    '  const told = JSON.parse(await ask("JSON.stringify(window.__pos || null)"));' +
     '  await ask("document.getElementById(\'v\').pause(); document.getElementById(\'v\').currentTime = 10");' +
     '  await ask("window.__acts.seekforward && window.__acts.seekforward({})");' +
     '  const ahead = await ask("document.getElementById(\'v\').currentTime");' +
@@ -303,20 +313,29 @@ const seek = openCase({
     '  const back = await ask("document.getElementById(\'v\').currentTime");' +
     '  await ask("window.__acts.seekforward && window.__acts.seekforward({seekOffset: 1})");' +
     '  const little = await ask("document.getElementById(\'v\').currentTime");' +
-    '  return JSON.stringify({ names, ahead, back, little });' +
+    '  await ask("window.__acts.seekto && window.__acts.seekto({seekTime: 3})");' +
+    '  const jumped = await ask("document.getElementById(\'v\').currentTime");' +
+    '  return JSON.stringify({ names, live, told, ahead, back, little, jumped });' +
     '})()',
 });
 const acts = seek.extra || {};
 check('送りを登録する', (acts.names || []).includes('seekforward'), acts.names);
 check('戻しも登録する', (acts.names || []).includes('seekbackward'), acts.names);
+check('シークバー用の手も登録する', (acts.live || []).includes('seekto'), acts.names);
 check(
-  '前後の動画には触らない',
-  !(acts.names || []).includes('nexttrack'),
-  'サイトごとに意味が違うので、サイトが用意したものをそのまま使う',
+  'いま何秒目かを窓に伝える',
+  acts.told && acts.told.duration > 0,
+  'これが無いと、浮かせた窓にシークバーが出ない',
+);
+check(
+  '次の動画が無いページでは、ボタンを出さない',
+  !(acts.live || []).includes('nexttrack'),
+  '押しても何も起きないボタンは出さない',
 );
 check('送ると、その秒数だけ進む', acts.ahead === 15, acts);
 check('戻すと、その秒数だけ戻る', acts.back === 10, acts);
 check('窓から秒数を言われたら、そちらに従う', acts.little === 11, acts);
+check('シークバーを掴んだ所へ飛ぶ', acts.jumped === 3, acts);
 
 
 group('ページが自分で絵を出しているとき');
@@ -435,6 +454,28 @@ check(
   fresh.tabs,
 );
 
+group('ブラウザの画面の並び');
+/*
+ * かたまりを後ろへ付け足す形にしていたせいで、ブックマークバーと
+ * 下の案内が、映している所より後ろ（画面のいちばん下）へ回っていた。
+ * 元から在った場所の中だけで入れ替わることを見る。
+ */
+const browseOrder = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'https://example.org/', maxBrowseTabs: 5, showBookmarkBar: true },
+  session: null,
+  extra:
+    "JSON.stringify([...document.querySelector('.panel[data-panel=\\'browse\\']').children]" +
+    '.map((el) => el.id || el.tagName.toLowerCase()))',
+});
+const row = browseOrder.extra || [];
+check('画面が開く', row.length > 0, browseOrder.out.slice(-300));
+check('ブックマークバーはアドレス欄のすぐ下', row[1] === 'bookmark-bar', row);
+check(
+  '下の案内は、映している所より前',
+  row.indexOf('browse-status') >= 0 && row.indexOf('browse-status') < row.indexOf('browse-host'),
+  row,
+);
+
 group('タブの中身を並べ替える');
 /*
  * 本当につまんで動かす。取っ手を押して隠し、閉じた後も隠れたままか見る。
@@ -541,6 +582,59 @@ check('閉じると取っ手も消える', offAgain.handle === 'none', offAgain.
 check('「元に戻す」で並びが戻る', (reset.order || []).join() === (before.order || []).join(), reset.order);
 check('「元に戻す」で隠したものも出る', (reset.off || []).length === 0, reset.off);
 check('「元に戻す」で覚えたことも消える', reset.saved === null, reset.saved);
+
+group('落とす場所の見立て');
+/*
+ * 縦に積んである横長の札。札の形で向きを決めると左右で見てしまい、
+ * 下半分に置いたのに手前へ入る。ダウンロードの画面の札は、
+ * どれも横に長く背が低いので、ここで見る。
+ */
+const lowDrag =
+  '(() => {' +
+  "const host = document.querySelector('.panel[data-panel=\\'download\\']');" +
+  "const got = [...host.querySelectorAll(':scope > [data-block]')];" +
+  'const from = got[got.length - 1];' +
+  'const to = got[0];' +
+  'const at = to.getBoundingClientRect();' +
+  'const dt = new DataTransfer();' +
+  'const make = (kind) => new DragEvent(kind, {' +
+  'dataTransfer: dt, bubbles: true, cancelable: true,' +
+  // 左寄り・下寄り。左右で見ると「手前」、上下で見ると「後ろ」になる場所
+  'clientX: at.left + 10, clientY: at.bottom - 2' +
+  '});' +
+  "from.dispatchEvent(make('dragstart'));" +
+  "to.dispatchEvent(make('dragover'));" +
+  "const line = to.classList.contains('drop-after');" +
+  "const wide = at.width > at.height;" +
+  "to.dispatchEvent(make('drop'));" +
+  'window.probeDrag = { line, wide, moved: from.dataset.block };' +
+  '})()';
+const lowCase = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'https://example.org/', maxBrowseTabs: 5 },
+  session: null,
+  extra:
+    '(() => {' +
+    "const host = document.querySelector('.panel[data-panel=\\'download\\']');" +
+    "const got = [...host.querySelectorAll(':scope > [data-block]')];" +
+    'return JSON.stringify({' +
+    'order: got.map((b) => b.dataset.block),' +
+    'drag: window.probeDrag || null' +
+    '});' +
+    '})()',
+  steps: ["showTab('download'); setArranging(true)", lowDrag],
+});
+const lowBefore = lowCase.extra || {};
+const low = lowCase.step[1] || {};
+const lowDid = low.drag || {};
+check('画面が開く', !!lowCase.extra, lowCase.out.slice(-300));
+check('その札は、横に長く背が低い', lowDid.wide === true, lowDid);
+check('下半分に落とすと、その札の後ろに線が出る', lowDid.line === true, low);
+check(
+  '下半分に落とすと、その札の後ろに入る',
+  lowDid.moved && (low.order || [])[1] === lowDid.moved,
+  [lowDid.moved, low.order],
+);
+check('他の札はそのまま', (low.order || []).length === (lowBefore.order || []).length, low.order);
 
 console.log(
   failures === 0 ? `\nrenderer: ${total} 件すべて成功` : `\nrenderer: ${failures} / ${total} 件 失敗`,

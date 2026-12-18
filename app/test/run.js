@@ -40,6 +40,7 @@ const suites = [
   'pip.test.js',
   'top-bar.test.js',
   'panel-layout.test.js',
+  'drop-spot.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

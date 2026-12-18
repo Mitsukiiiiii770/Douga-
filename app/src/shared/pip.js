@@ -16,6 +16,24 @@
 /** 送り・戻しの秒数。既定は 10 秒 */
 const DEFAULT_SKIP = 10;
 
+/**
+ * 「次へ」「前へ」に当たる押し場所の手掛かり。
+ *
+ * サイトごとの表は作らない方針だが、浮かせた窓のボタンは「押しても
+ * 何も起きない」が最も困る。だから、よく使われている印と、押し場所に
+ * 付いている説明の言葉の両方で探し、どちらにも当たらなければ
+ * ボタンを出さない。見付からなければ何もしないだけ。
+ */
+const NEXT_HINTS = ['.ytp-next-button', '[data-testid=control-button-skip-forward]'];
+const PREV_HINTS = ['.ytp-prev-button', '[data-testid=control-button-skip-back]'];
+
+/** 押し場所に付いている説明の言葉。小文字で比べる */
+const NEXT_WORDS = ['次の動画', '次の曲', '次へ', 'next video', 'next track', 'next item', 'skip forward'];
+const PREV_WORDS = ['前の動画', '前の曲', '前へ', 'previous video', 'previous track', 'skip back'];
+
+/** 広告を飛ばす押し場所。ad-skip と同じものを見る */
+const AD_SKIP_HINTS = require('./ad-skip').SKIP_BUTTONS;
+
 function skipFrom(settings) {
   // 「言われていない」と「0 と言われた」は別もの。
   // Number(null) は 0 になるので、先に分けておく
@@ -27,13 +45,22 @@ function skipFrom(settings) {
 }
 
 /**
- * 浮かせた窓に、送り・戻しのボタンを出す。
+ * 浮かせた窓に、送り・戻し・前後・シークバーを出す。
  *
- * 窓のボタンは Chromium が作るが、何を出すかはページが決める。ページが
- * 「送り」を用意していなければボタンも出ない。そこでこちらから用意する。
+ * 窓の操作はすべて Chromium が作るが、何を出すかはページが決める
+ * （Media Session）。ページが用意していないものは、ボタンも出ない。
+ * そこでこちらから用意する。
  *
- * 前後の動画は、サイトごとに意味が違う（次の回・次の曲・再生一覧の次）ので
- * こちらでは決めない。サイトが用意していればそのまま出るので触らない。
+ * 一度付けるだけでは足りない。動画サイトは再生を始めるときに自分の
+ * 操作を付け直すので、こちらの操作が上書きされて消える。何も出ない、
+ * という形で表に出る。だから付け直し続ける。
+ *
+ * シークバーは、操作を付けるだけでは出ない。いまどこを再生しているかを
+ * 窓に伝えて（setPositionState）、はじめて帯が出る。
+ *
+ * 前後の動画は、サイトごとに意味が違う（次の回・次の曲・再生一覧の次）。
+ * サイトの表は持たず、ページの中に「次へ」に当たる押し場所が在るときだけ
+ * ボタンを出す。無ければ出さない。押しても何も起きないボタンは出さない。
  *
  * @param {number} seconds 送り・戻しの秒数
  */
@@ -41,27 +68,113 @@ function controlScript(seconds) {
   const step = skipFrom({ pipSkipSeconds: seconds });
   return `(() => {
   if (!navigator.mediaSession) return 'なし';
+  const STEP = ${step};
+  const NEXT = ${JSON.stringify(NEXT_HINTS)};
+  const PREV = ${JSON.stringify(PREV_HINTS)};
+  const WORDS_NEXT = ${JSON.stringify(NEXT_WORDS)};
+  const WORDS_PREV = ${JSON.stringify(PREV_WORDS)};
+  const SKIP_ADS = ${JSON.stringify(AD_SKIP_HINTS)};
+
   const pick = () => {
     const all = Array.prototype.slice.call(document.querySelectorAll('video'));
     const live = all.filter((v) => v.readyState > 0);
+    // 浮かせている物が在れば、必ずそれ
+    if (document.pictureInPictureElement) {
+      const it = live.indexOf(document.pictureInPictureElement);
+      if (it >= 0) return live[it];
+    }
     live.sort((a, b) => (b.paused ? 0 : 1) - (a.paused ? 0 : 1));
     return live[0] || null;
   };
-  const move = (by) => {
+  const seek = (to) => {
     const v = pick();
     if (!v) return;
-    const to = v.currentTime + by;
     const end = isFinite(v.duration) ? v.duration : to;
     v.currentTime = Math.max(0, Math.min(end, to));
+  };
+  const move = (by) => {
+    const v = pick();
+    if (v) seek(v.currentTime + by);
+  };
+  const shown = (el) => {
+    if (!el || el.disabled) return false;
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  };
+  // 言葉で探す。押し場所に付いている説明を見るだけで、サイトの表は持たない
+  const byWord = (words) => {
+    const all = Array.prototype.slice.call(
+      document.querySelectorAll('button, a[href], [role=button]')
+    );
+    return all.find((el) => {
+      if (!shown(el)) return false;
+      const say = ((el.getAttribute('aria-label') || '') + ' ' + (el.title || '')).toLowerCase();
+      if (!say.trim()) return false;
+      return words.some((w) => say.indexOf(w) >= 0);
+    }) || null;
+  };
+  const control = (hints, words) => {
+    for (const sel of hints) {
+      const el = document.querySelector(sel);
+      if (shown(el)) return el;
+    }
+    return byWord(words);
   };
   const set = (name, fn) => {
     try { navigator.mediaSession.setActionHandler(name, fn); } catch (e) { /* 使えない種類は飛ばす */ }
   };
-  // 窓から言われた秒数があればそれに従う。無ければこちらの秒数
-  set('seekbackward', (d) => move(-((d && d.seekOffset) || ${step})));
-  set('seekforward', (d) => move((d && d.seekOffset) || ${step}));
-  set('play', () => { const v = pick(); if (v) v.play().catch(() => {}); });
-  set('pause', () => { const v = pick(); if (v) v.pause(); });
+
+  const install = () => {
+    const v = pick();
+    // 窓から言われた秒数があればそれに従う。無ければこちらの秒数
+    set('seekbackward', (d) => move(-((d && d.seekOffset) || STEP)));
+    set('seekforward', (d) => move((d && d.seekOffset) || STEP));
+    set('seekto', (d) => { if (d && typeof d.seekTime === 'number') seek(d.seekTime); });
+    set('play', () => { const t = pick(); if (t) t.play().catch(() => {}); });
+    set('pause', () => { const t = pick(); if (t) t.pause(); });
+
+    // 次へ。広告が流れている間は、まず広告を飛ばす方に使う
+    const next = control(NEXT, WORDS_NEXT);
+    const ad = control(SKIP_ADS, []);
+    if (ad || next) set('nexttrack', () => {
+      const now = control(SKIP_ADS, []);
+      if (now) { now.click(); return; }
+      const go = control(NEXT, WORDS_NEXT);
+      if (go) go.click();
+    });
+    else set('nexttrack', null);
+
+    const prev = control(PREV, WORDS_PREV);
+    if (prev) set('previoustrack', () => {
+      const go = control(PREV, WORDS_PREV);
+      if (go) go.click();
+    });
+    else set('previoustrack', null);
+
+    // いま何秒目かを伝える。これが無いとシークバーが出ない
+    if (v && isFinite(v.duration) && v.duration > 0) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: v.duration,
+          playbackRate: v.playbackRate || 1,
+          position: Math.max(0, Math.min(v.duration, v.currentTime || 0))
+        });
+      } catch (e) { /* 数が揃わないときは出さないだけ */ }
+    }
+  };
+
+  if (window.__dougaPip) {
+    // すでに入っている。秒数だけ入れ替えて、すぐ付け直す
+    window.__dougaPip.step = STEP;
+    window.__dougaPip.install();
+    return 'ついた';
+  }
+  window.__dougaPip = { step: STEP, install };
+  install();
+  // サイトが自分の操作を付け直すと、こちらのものは消える。付け直し続ける
+  setInterval(() => {
+    try { install(); } catch (e) { /* 作りが変わっただけ。再生の邪魔はしない */ }
+  }, 1000);
   return 'ついた';
 })()`;
 }
@@ -96,4 +209,15 @@ function noticeFor(result) {
   return '';
 }
 
-module.exports = { SCRIPT, DEFAULT_SKIP, skipFrom, controlScript, noticeFor };
+module.exports = {
+  SCRIPT,
+  DEFAULT_SKIP,
+  NEXT_HINTS,
+  PREV_HINTS,
+  NEXT_WORDS,
+  PREV_WORDS,
+  AD_SKIP_HINTS,
+  skipFrom,
+  controlScript,
+  noticeFor
+};

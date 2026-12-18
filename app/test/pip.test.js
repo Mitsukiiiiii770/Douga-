@@ -99,12 +99,122 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
   const control = pip.controlScript(20);
   check('選んだ秒数が入る', control.includes('20'), '窓から秒数を言われなければ、この秒数で動く');
   check('送りと戻しを付ける', control.includes('seekbackward') && control.includes('seekforward'));
-  check(
-    '前後の動画には触らない',
-    !control.includes('nexttrack') && !control.includes('previoustrack'),
-    'サイトごとに意味が違うので、サイトが用意したものをそのまま使う'
-  );
   check('おかしな秒数でも文は作れる', pip.controlScript('あ').includes('10'));
+
+  group('浮かせた窓の操作を、実際に動かす');
+  /*
+   * 文の中に言葉が入っているかだけ見ても、動くかどうかは分からない。
+   * 作り物のページで本当に走らせて、手が付いたか・押したら動くかを見る。
+   */
+  const fakePage = ({ video, controls }) => {
+    const handlers = {};
+    const timers = [];
+    const shownBox = { width: 60, height: 30 };
+    const vid = {
+      readyState: 2,
+      paused: false,
+      duration: 300,
+      currentTime: 100,
+      playbackRate: 1,
+      play: () => Promise.resolve(),
+      pause: () => { vid.paused = true; },
+      ...(video || {})
+    };
+    const made = (controls || []).map((c) => ({
+      pressed: 0,
+      disabled: false,
+      sel: c.sel,
+      label: c.label || '',
+      click() { this.pressed += 1; },
+      getBoundingClientRect: () => shownBox,
+      getAttribute: (name) => (name === 'aria-label' ? c.label || '' : null),
+      title: ''
+    }));
+    const doc = {
+      pictureInPictureElement: null,
+      querySelectorAll: (sel) => {
+        if (sel === 'video') return [vid];
+        return made.filter((el) => el.sel === 'any');
+      },
+      querySelector: (sel) => made.find((el) => el.sel === sel) || null
+    };
+    const nav = {
+      mediaSession: {
+        position: null,
+        setActionHandler: (name, fn) => { handlers[name] = fn; },
+        setPositionState: (state) => { nav.mediaSession.position = state; }
+      }
+    };
+    const win = {};
+    const timer = (fn) => { timers.push(fn); return timers.length; };
+    const run = (code) => new Function('navigator', 'document', 'window', 'setInterval', `return ${code}`)(
+      nav, doc, win, timer
+    );
+    return { handlers, timers, vid, made, doc, nav, win, run };
+  };
+
+  const plain = fakePage({ controls: [] });
+  const said = plain.run(pip.controlScript(15));
+  check('入れられたと答える', said === 'ついた', said);
+  check('送り・戻しが付く', !!plain.handlers.seekforward && !!plain.handlers.seekbackward);
+  check('シークバー用の手も付く', typeof plain.handlers.seekto === 'function');
+  check('いま何秒目かを窓に伝える', plain.nav.mediaSession.position !== null, plain.nav.mediaSession.position);
+  check(
+    '伝える中身が揃っている',
+    plain.nav.mediaSession.position &&
+      plain.nav.mediaSession.position.duration === 300 &&
+      plain.nav.mediaSession.position.position === 100,
+    plain.nav.mediaSession.position
+  );
+  plain.handlers.seekforward();
+  check('送りで、選んだ秒数だけ進む', plain.vid.currentTime === 115, plain.vid.currentTime);
+  plain.handlers.seekbackward({ seekOffset: 5 });
+  check('窓から秒数を言われたら、それに従う', plain.vid.currentTime === 110, plain.vid.currentTime);
+  plain.handlers.seekto({ seekTime: 42 });
+  check('シークバーを掴んだ所へ飛ぶ', plain.vid.currentTime === 42, plain.vid.currentTime);
+  plain.handlers.seekbackward({ seekOffset: 999 });
+  check('はじめより前へは行かない', plain.vid.currentTime === 0, plain.vid.currentTime);
+  plain.handlers.seekforward({ seekOffset: 9999 });
+  check('終わりより先へも行かない', plain.vid.currentTime === 300, plain.vid.currentTime);
+  check(
+    '次の動画が無ければ、ボタンを出さない',
+    plain.handlers.nexttrack === null || plain.handlers.nexttrack === undefined,
+    '押しても何も起きないボタンは出さない'
+  );
+  check('付け直し続ける', plain.timers.length === 1, plain.timers.length);
+
+  // サイトが自分の操作を付け直して、こちらのものを消した場面
+  plain.handlers.seekforward = null;
+  plain.handlers.seekto = null;
+  plain.timers[0]();
+  check(
+    'サイトに消されても、付け直す',
+    typeof plain.handlers.seekforward === 'function' && typeof plain.handlers.seekto === 'function'
+  );
+
+  const withNext = fakePage({ controls: [{ sel: pip.NEXT_HINTS[0] }] });
+  withNext.run(pip.controlScript(10));
+  check('次の動画が在れば、ボタンを出す', typeof withNext.handlers.nexttrack === 'function');
+  withNext.handlers.nexttrack();
+  check('押すと、そのページの「次へ」が押される', withNext.made[0].pressed === 1, withNext.made[0].pressed);
+
+  const withAd = fakePage({
+    controls: [{ sel: pip.AD_SKIP_HINTS[0] }, { sel: pip.NEXT_HINTS[0] }]
+  });
+  withAd.run(pip.controlScript(10));
+  withAd.handlers.nexttrack();
+  check('広告が流れていれば、まず広告を飛ばす', withAd.made[0].pressed === 1, withAd.made[0].pressed);
+  check('そのとき次の動画へは行かない', withAd.made[1].pressed === 0, withAd.made[1].pressed);
+
+  const byWord = fakePage({ controls: [{ sel: 'any', label: '次の動画' }] });
+  byWord.run(pip.controlScript(10));
+  check('印が無くても、説明の言葉から探す', typeof byWord.handlers.nexttrack === 'function');
+
+  const live = fakePage({ video: { duration: Infinity, currentTime: 0 } });
+  live.run(pip.controlScript(10));
+  check('終わりの無い配信では、シークバーを出さない', live.nav.mediaSession.position === null);
+  live.handlers.seekforward();
+  check('それでも送りは効く', live.vid.currentTime === 10, live.vid.currentTime);
 
   group('人に見せる言葉');
   check('うまくいったら何も言わない', pip.noticeFor('ok') === '');

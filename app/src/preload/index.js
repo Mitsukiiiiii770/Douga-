@@ -12,6 +12,7 @@ const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
 const topBar = require('../shared/top-bar');
 const panelLayout = require('../shared/panel-layout');
+const dropSpot = require('../shared/drop-spot');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -58,6 +59,13 @@ contextBridge.exposeInMainWorld('douga', {
     panelToggled: (saved, panel, known, id) => panelLayout.withToggle(saved, panel, known, id),
     panelReset: (saved, panel) => panelLayout.without(saved, panel),
     chooseBinary: (which) => ipcRenderer.invoke('settings:chooseBinary', which)
+  },
+  // つまんで並べ替えるときの、落とす場所の見立て
+  drop: {
+    axisOf: (me, others) => dropSpot.axisOf(me, others),
+    pastHalf: (axis, me, point) => dropSpot.pastHalf(axis, me, point),
+    nearest: (rects, point, axis) => dropSpot.nearest(rects, point, axis),
+    indexFor: (from, index, after) => dropSpot.indexFor(from, index, after)
   },
   bridge: {
     status: () => ipcRenderer.invoke('bridge:status'),

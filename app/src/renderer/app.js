@@ -1921,6 +1921,9 @@ function wireDrag(element, index, onMove) {
 
   element.addEventListener('dragover', (event) => {
     event.preventDefault();
+    // 札の上に居る間は、札の側で決める。入れ物の側にも渡すと、
+    // 線の出る所と実際に入る所が別々に決まってしまう
+    event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
     const after = pastHalf(element, event);
     element.classList.toggle('drop-before', !after);
@@ -1935,23 +1938,99 @@ function wireDrag(element, index, onMove) {
     clear();
     const from = Number(event.dataTransfer.getData('text/plain'));
     if (!Number.isInteger(from)) return;
-    const to = dropIndex(from, at(), after);
+    const to = api.drop.indexFor(from, at(), after);
+    if (to === from) return;
+    await onMove(from, to);
+  });
+
+  // 札と札の隙間や、並びの下の余白に落とされることがある。
+  // そこで何もしないと「掴んで放したのに動かない」になるので、
+  // 入れ物の側でも受け取り、いちばん近い札の隣に入れる
+  wireDropArea(element.parentElement, onMove);
+}
+
+/**
+ * 並びの入れ物そのものでも落とせるようにする。
+ * 同じ入れ物に何度も付けない
+ */
+function wireDropArea(host, onMove) {
+  if (!host || host.dataset.dropWired) return;
+  host.dataset.dropWired = '1';
+  const spots = () => [...host.children].filter((el) => el.draggable);
+
+  const clear = () => {
+    for (const el of spots()) el.classList.remove('drop-before', 'drop-after');
+  };
+  const place = (event) => {
+    const all = spots();
+    if (!all.length) return null;
+    const rects = all.map(boxOf);
+    const axis = api.drop.axisOf(rects[0], rects.slice(1));
+    const near = api.drop.nearest(rects, { x: event.clientX, y: event.clientY }, axis);
+    return near ? { ...near, all } : null;
+  };
+  host.addEventListener('dragover', (event) => {
+    const spot = place(event);
+    if (!spot) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    clear();
+    const el = spot.all[spot.index];
+    el.classList.toggle('drop-before', !spot.after);
+    el.classList.toggle('drop-after', spot.after);
+  });
+  host.addEventListener('dragleave', (event) => {
+    if (host.contains(event.relatedTarget)) return;
+    clear();
+  });
+  host.addEventListener('drop', async (event) => {
+    const spot = place(event);
+    clear();
+    if (!spot) return;
+    event.preventDefault();
+    const from = Number(event.dataTransfer.getData('text/plain'));
+    if (!Number.isInteger(from)) return;
+    const to = api.drop.indexFor(from, spot.index, spot.after);
     if (to === from) return;
     await onMove(from, to);
   });
 }
 
-/** 札の真ん中より先に来ているか。横並びなら左右、縦並びなら上下で見る */
+/**
+ * 札の真ん中より先に来ているか。
+ * 向きは、隣の札がどこに在るかで決める（札の形では決めない）
+ */
 function pastHalf(element, event) {
-  const at = element.getBoundingClientRect();
-  const sideways = at.width >= at.height;
-  return sideways ? event.clientX > at.left + at.width / 2 : event.clientY > at.top + at.height / 2;
+  const me = boxOf(element);
+  const axis = api.drop.axisOf(me, neighbours(element));
+  return api.drop.pastHalf(axis, me, { x: event.clientX, y: event.clientY });
 }
 
-/** 抜いた後の並びで、どこへ入れるか */
-function dropIndex(from, index, after) {
-  const target = index + (after ? 1 : 0);
-  return from < target ? target - 1 : target;
+/** DOMRect はそのままでは橋を渡れない。ただの数にしてから渡す */
+function boxOf(element) {
+  if (!element) return null;
+  const r = element.getBoundingClientRect();
+  return { top: r.top, left: r.left, width: r.width, height: r.height };
+}
+
+/**
+ * 並びの向きを決めるための、隣の札。近い順に並べて返す。
+ *
+ * すぐ隣が出ていない（大きさが 0）ことがある。ダウンロードの画面は、
+ * 中身が入るまで出さない札が多く、隣だけ見ると手掛かりが得られない。
+ * 近い方から順に、出ている札が見付かるまで広げる。
+ */
+function neighbours(element) {
+  const all = [...element.parentElement.children];
+  const me = all.indexOf(element);
+  const out = [];
+  for (let step = 1; step < all.length; step++) {
+    for (const at of [me - step, me + step]) {
+      if (at < 0 || at >= all.length) continue;
+      out.push(boxOf(all[at]));
+    }
+  }
+  return out;
 }
 
 /** 並べ替えてから、出ている所を全部描き直す */
@@ -3420,10 +3499,24 @@ function applyPanelLayout(panel) {
   if (!blocks.length) return;
   const plan = api.settings.panelBlocks(arrangeState.layout, panel, baseOrder(panel));
 
-  for (const id of plan.order) {
+  /*
+   * 元から在った場所の中だけで入れ替える。
+   *
+   * 後ろへ付け足す形にすると、かたまり以外のもの（アドレス欄や
+   * 映している所）より後ろへ回ってしまう。ブラウザの画面で
+   * ブックマークバーが下に落ちたのは、これが理由だった。
+   * 先に目印を置いて、その場所へ入れ直す。
+   */
+  const marks = blocks.map((block) => {
+    const mark = document.createComment('かたまりの置き場所');
+    host.insertBefore(mark, block);
+    return mark;
+  });
+  plan.order.forEach((id, i) => {
     const block = blocks.find((b) => b.dataset.block === id);
-    if (block) host.appendChild(block);
-  }
+    if (block && marks[i]) host.insertBefore(block, marks[i]);
+  });
+  for (const mark of marks) mark.remove();
   for (const block of blocks) {
     block.classList.toggle('is-off', plan.off.includes(block.dataset.block));
   }

@@ -223,7 +223,13 @@
           >弾幕</button>
           <button id="browse-capture" class="primary">この動画を取り込む</button>
         </div>
-        <div class="bookmark-bar" id="bookmark-bar" hidden data-block="bookmark-bar" data-block-name="ブックマークバー"></div>
+        <!--
+          ブックマークバーは、アドレス欄の真下から動かさない。
+          出すか出さないかだけを設定（Ctrl+Shift+B）で切り替える。
+          置き場所を動かせるようにすると、下に回ってしまったときに
+          ブックマークバーだと分からなくなる
+        -->
+        <div class="bookmark-bar" id="bookmark-bar" hidden></div>
         <p class="notice" id="browse-download" hidden></p>
         <div class="login-offer" id="login-offer" hidden>
           <span id="login-offer-text"></span>

@@ -22,8 +22,18 @@ const SKIP_BUTTONS = [
   '.ytp-ad-skip-button',
   '.ytp-ad-skip-button-modern',
   '.ytp-ad-skip-button-slot button',
+  '.ytp-ad-skip-button-container button',
   '.videoAdUiSkipButton'
 ];
+
+/**
+ * ボタンに付いている説明の言葉。
+ *
+ * 印は作り替えられるたびに外れる。言葉のほうが長持ちするので、
+ * 印で見付からなかったときだけ、こちらでも探す。広告の印が付いている
+ * 間しか見ないので、関係のないボタンを押すことはない。
+ */
+const SKIP_WORDS = ['広告をスキップ', 'スキップ', 'skip ad', 'skip ads', 'skip'];
 
 /** 本編の邪魔をする覆い・枠。消しても再生には関わらない */
 const OVERLAYS = [
@@ -83,15 +93,52 @@ function pageScript() {
 
   const MARKERS = ${JSON.stringify(PLAYING_MARKERS)};
   const BUTTONS = ${JSON.stringify(SKIP_BUTTONS)};
+  const WORDS = ${JSON.stringify(SKIP_WORDS)};
   const OVERLAYS = ${JSON.stringify(OVERLAYS)};
   const MAX_AD_SECONDS = ${MAX_AD_SECONDS};
   const decide = ${decide.toString()};
 
+  const shown = (el) => {
+    if (!el || el.disabled) return false;
+    if (el.offsetParent === null) return false;
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  };
+  // 印で見付からないときは、ボタンに付いている説明の言葉で探す
+  const byWord = (where) => {
+    const all = Array.prototype.slice.call(
+      (where || document).querySelectorAll('button, [role=button]')
+    );
+    return all.find((el) => {
+      if (!shown(el)) return false;
+      const say = (
+        (el.getAttribute('aria-label') || '') + ' ' + (el.title || '') + ' ' + (el.textContent || '')
+      ).trim().toLowerCase();
+      if (!say) return false;
+      return WORDS.some((w) => say.indexOf(w) >= 0);
+    }) || null;
+  };
+
+  /*
+   * 音を消して送るときは、元がどうだったかを覚えておく。
+   *
+   * 広告と本編が同じ映像の入れ物を使うサイトがある。消したままにすると、
+   * 広告が終わった後の本編まで音が出ない。「急に音が出なくなった」は
+   * 広告のせいだと分かりにくく、いちばん困る形で表に出る。
+   */
+  let held = null;
+  const restore = () => {
+    if (!held) return;
+    try { held.video.muted = held.muted; } catch (e) { /* もう無い */ }
+    held = null;
+  };
+
   const tick = () => {
     const marked = MARKERS.map((sel) => document.querySelector(sel)).find(Boolean);
-    const button = BUTTONS.map((sel) => document.querySelector(sel)).find(
-      (el) => el && el.offsetParent !== null
-    );
+    if (!marked) restore();
+    const button =
+      BUTTONS.map((sel) => document.querySelector(sel)).find(shown) ||
+      (marked ? byWord(marked) : null);
     // 印の付いた入れ物の中の映像だけを触る。別の場所の動画を送らない
     const video = marked ? marked.querySelector('video') : null;
     const action = decide({
@@ -100,9 +147,13 @@ function pageScript() {
       duration: video ? video.duration : 0,
       currentTime: video ? video.currentTime : 0
     });
-    if (action === 'skip') button.click();
-    else if (action === 'seek' && video) {
+    if (action === 'skip') {
+      button.click();
+      // 押せたなら、もう送る必要はない。音は元に戻す
+      restore();
+    } else if (action === 'seek' && video) {
       // 終わりまで送れば次（本編）に移る。送っている間は音を出さない
+      if (!held) held = { video, muted: video.muted };
       video.muted = true;
       video.currentTime = video.duration;
     }
@@ -122,4 +173,12 @@ function pageScript() {
 })()`;
 }
 
-module.exports = { PLAYING_MARKERS, SKIP_BUTTONS, OVERLAYS, MAX_AD_SECONDS, decide, pageScript };
+module.exports = {
+  PLAYING_MARKERS,
+  SKIP_BUTTONS,
+  SKIP_WORDS,
+  OVERLAYS,
+  MAX_AD_SECONDS,
+  decide,
+  pageScript
+};
