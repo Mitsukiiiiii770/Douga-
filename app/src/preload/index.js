@@ -11,6 +11,7 @@ const pageSummary = require('../shared/page-summary');
 const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
 const topBar = require('../shared/top-bar');
+const panelLayout = require('../shared/panel-layout');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -51,6 +52,11 @@ contextBridge.exposeInMainWorld('douga', {
     topSize: (all) => topBar.sizeFrom(all),
     tabOrder: (saved, known) => topBar.order(saved, known),
     tabMoved: (list, from, to) => topBar.moved(list, from, to),
+    // 画面の中のかたまりの並びと、出し入れ
+    panelBlocks: (saved, panel, known) => panelLayout.forPanel(saved, panel, known),
+    panelMoved: (saved, panel, known, from, to) => panelLayout.withMove(saved, panel, known, from, to),
+    panelToggled: (saved, panel, known, id) => panelLayout.withToggle(saved, panel, known, id),
+    panelReset: (saved, panel) => panelLayout.without(saved, panel),
     chooseBinary: (which) => ipcRenderer.invoke('settings:chooseBinary', which)
   },
   bridge: {

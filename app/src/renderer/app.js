@@ -781,6 +781,8 @@ async function loadSettings() {
   fillTopSizes(api.settings.topSize(s));
   applyTopSize(api.settings.topSize(s));
   applyTabOrder(s.tabOrder);
+  arrangeState.layout = s.panelLayout || {};
+  applyAllLayouts();
   $('pip-skip').value = api.browse.pipSkip(s);
   browseState.pipSkip = api.browse.pipSkip(s);
   $('tab-preview').checked = s.tabPreview !== false;
@@ -1895,19 +1897,21 @@ async function renderBrowsePanel() {
  * 「その札と入れ替わる」のか「その手前に入る」のかが分からない。
  *
  * @param {HTMLElement} element その札
- * @param {number} index いまの位置
+ * @param {number|(() => number)} index いまの位置。並び替えても同じ札を使い回す所では、
+ *   そのつど数える関数を渡す（覚えた番号は動かした後に合わなくなる）
  * @param {(from: number, to: number) => unknown} onMove 動かし終えたときに呼ぶ。
  *   to は、動かす札を抜いた後の並びでの位置
  */
 function wireDrag(element, index, onMove) {
   element.draggable = true;
+  const at = () => (typeof index === 'function' ? index() : index);
 
   const clear = () => element.classList.remove('drop-before', 'drop-after');
 
   element.addEventListener('dragstart', (event) => {
     event.dataTransfer.effectAllowed = 'move';
     // 文字を入れないとドラッグが始まらない環境がある
-    event.dataTransfer.setData('text/plain', String(index));
+    event.dataTransfer.setData('text/plain', String(at()));
     element.classList.add('is-dragging');
   });
   element.addEventListener('dragend', () => {
@@ -1931,7 +1935,7 @@ function wireDrag(element, index, onMove) {
     clear();
     const from = Number(event.dataTransfer.getData('text/plain'));
     if (!Number.isInteger(from)) return;
-    const to = dropIndex(from, index, after);
+    const to = dropIndex(from, at(), after);
     if (to === from) return;
     await onMove(from, to);
   });
@@ -3366,6 +3370,140 @@ $('focus-new-tab').addEventListener('change', async (event) => {
 });
 
 /** 裏のタブの扱い。選べる中身は共通のものから作る */
+/* ---------------- 画面の中の並べ替え ---------------- */
+
+/**
+ * どの画面でも、要るものと要らないものは人によって違う。
+ *
+ * かたまりごとに data-block を付けておき、つまんで並べ替え・隠すができる
+ * ようにする。覚えるのはタブごと。かたまりが増えても減っても、知らない
+ * 名前は捨て、覚えていないものは出したまま後ろに付ける。更新で増えた
+ * ものが黙って消えているのが、いちばん困る。
+ */
+const arrangeState = { on: false, layout: {} };
+
+/** そのタブの中のかたまり。並んでいる順に */
+function blocksIn(panel) {
+  const host = document.querySelector(`.panel[data-panel="${panel}"]`);
+  return host ? [...host.querySelectorAll(':scope > [data-block]')] : [];
+}
+
+/** いま開いている画面の名前 */
+function activePanel() {
+  const host = document.querySelector('.panel.is-active');
+  return host ? host.dataset.panel : '';
+}
+
+/**
+ * 書かれているとおりの並び。はじめて触る前に覚えておく。
+ * 「元に戻す」で戻る先がないと、一度動かしたらもう戻せない
+ */
+const baseOrders = new Map();
+function baseOrder(panel) {
+  if (!baseOrders.has(panel)) baseOrders.set(panel, blocksIn(panel).map((b) => b.dataset.block));
+  return baseOrders.get(panel);
+}
+
+/** かたまりに付ける名前。見出しがあればそれを使う */
+function blockName(element) {
+  if (element.dataset.blockName) return element.dataset.blockName;
+  const head = element.querySelector('h2, h3');
+  const text = head ? head.textContent.trim() : '';
+  return text || element.dataset.block;
+}
+
+/** 覚えている並びと、隠してあるものを当てはめる */
+function applyPanelLayout(panel) {
+  const host = document.querySelector(`.panel[data-panel="${panel}"]`);
+  if (!host) return;
+  const blocks = blocksIn(panel);
+  if (!blocks.length) return;
+  const plan = api.settings.panelBlocks(arrangeState.layout, panel, baseOrder(panel));
+
+  for (const id of plan.order) {
+    const block = blocks.find((b) => b.dataset.block === id);
+    if (block) host.appendChild(block);
+  }
+  for (const block of blocks) {
+    block.classList.toggle('is-off', plan.off.includes(block.dataset.block));
+  }
+  wireBlocks(panel);
+}
+
+/** 全部の画面に当てはめる */
+function applyAllLayouts() {
+  for (const host of document.querySelectorAll('.panel[data-panel]')) {
+    applyPanelLayout(host.dataset.panel);
+  }
+}
+
+/** かたまりに取っ手を付け、つまんで動かせるようにする */
+function wireBlocks(panel) {
+  const blocks = blocksIn(panel);
+  for (const block of blocks) {
+    if (!block.querySelector(':scope > .block-handle')) {
+      block.insertBefore(blockHandle(block, panel), block.firstChild);
+    }
+    block.querySelector(':scope > .block-handle .block-off').textContent = block.classList.contains(
+      'is-off'
+    )
+      ? '出す'
+      : '隠す';
+    // つまめるのは並べ替え中だけ。ふだんは中の文字を選べるようにしておく
+    block.draggable = arrangeState.on;
+    if (block.dataset.dragWired) continue;
+    block.dataset.dragWired = '1';
+    wireDrag(block, () => blocksIn(panel).indexOf(block), async (from, to) => {
+      const known = blocksIn(panel).map((b) => b.dataset.block);
+      arrangeState.layout = api.settings.panelMoved(arrangeState.layout, panel, known, from, to);
+      await api.settings.set({ panelLayout: arrangeState.layout });
+      applyPanelLayout(panel);
+    });
+  }
+}
+
+/** 取っ手。名前と「隠す」だけ */
+function blockHandle(block, panel) {
+  const handle = document.createElement('div');
+  handle.className = 'block-handle';
+  handle.appendChild(textNode('span', blockName(block), 'block-title'));
+  const off = textNode('button', '隠す', 'ghost small block-off');
+  off.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    const known = blocksIn(panel).map((b) => b.dataset.block);
+    arrangeState.layout = api.settings.panelToggled(
+      arrangeState.layout,
+      panel,
+      known,
+      block.dataset.block
+    );
+    await api.settings.set({ panelLayout: arrangeState.layout });
+    applyPanelLayout(panel);
+  });
+  handle.appendChild(off);
+  return handle;
+}
+
+/** 並べ替えの出し入れ */
+function setArranging(on) {
+  arrangeState.on = on;
+  document.body.classList.toggle('is-arranging', on);
+  $('arrange-mode').classList.toggle('is-active', on);
+  $('arrange-reset').hidden = !on;
+  applyAllLayouts();
+}
+
+$('arrange-mode').addEventListener('click', () => setArranging(!arrangeState.on));
+
+$('arrange-reset').addEventListener('click', async () => {
+  const panel = activePanel();
+  if (!panel) return;
+  // 覚えた並びを捨てれば、書かれているとおりの順に戻る
+  arrangeState.layout = api.settings.panelReset(arrangeState.layout, panel);
+  await api.settings.set({ panelLayout: arrangeState.layout });
+  applyPanelLayout(panel);
+});
+
 /* ---------------- 上の帯 ---------------- */
 
 /** 上の帯の大きさを選ぶ欄を埋める */
@@ -3410,14 +3548,17 @@ function applyTabOrder(saved) {
 
 /** 上のタブをつまんで並べ替えられるようにする */
 function wireTabOrder() {
-  const host = $('tabs');
-  [...host.querySelectorAll('.tab')].forEach((tab, index) => {
-    wireDrag(tab, index, async (from, to) => {
+  for (const tab of $('tabs').querySelectorAll('.tab')) {
+    // 付け直すと同じ札に何重にも付いてしまうので、一度だけ
+    if (tab.dataset.dragWired) continue;
+    tab.dataset.dragWired = '1';
+    // 番号はそのつど数える。並べ替えた後は、付けたときの番号と合わない
+    wireDrag(tab, () => tabNames().indexOf(tab.dataset.tab), async (from, to) => {
       const next = api.settings.tabMoved(tabNames(), from, to);
       await api.settings.set({ tabOrder: next });
       applyTabOrder(next);
     });
-  });
+  }
 }
 
 function fillTabModes(current) {

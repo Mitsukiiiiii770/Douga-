@@ -24,38 +24,7 @@ function sizeFrom(settings) {
   return SIZES.some((size) => size.id === value) ? value : DEFAULT_SIZE;
 }
 
-/**
- * 覚えている並びを、いま在るタブに当てはめる。
- *
- * 覚えた後でタブが増えることも減ることもある。知らない名前は捨て、
- * 覚えていない新しいタブは後ろに付ける。並びが壊れて何も出ない、
- * ということが起きないようにする。
- *
- * @param {string[]} saved 覚えている並び
- * @param {string[]} known いま在るタブ
- * @returns {string[]}
- */
-function order(saved, known) {
-  const here = Array.isArray(known) ? known.filter(Boolean) : [];
-  const want = [];
-  for (const name of Array.isArray(saved) ? saved : []) {
-    if (here.includes(name) && !want.includes(name)) want.push(name);
-  }
-  for (const name of here) {
-    if (!want.includes(name)) want.push(name);
-  }
-  return want;
-}
-
-/** from 番目を抜いて、to 番目へ入れた並びを返す */
-function moved(list, from, to) {
-  const all = Array.isArray(list) ? [...list] : [];
-  if (!Number.isInteger(from) || !Number.isInteger(to)) return all;
-  if (from < 0 || from >= all.length) return all;
-  const [item] = all.splice(from, 1);
-  const at = Math.max(0, Math.min(all.length, to));
-  all.splice(at, 0, item);
-  return all;
-}
+// 並びの当てはめ方は、画面の中のかたまりと同じなので一つにまとめてある
+const { order, moved } = require('./ordering');
 
 module.exports = { SIZES, DEFAULT_SIZE, sizeFrom, order, moved };

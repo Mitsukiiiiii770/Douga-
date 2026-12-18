@@ -22,6 +22,9 @@ const SESSION = argOf('--probe-session=');
 const SETTINGS = argOf('--probe-settings=') || {};
 const BOOKMARKS = argOf('--probe-bookmarks=') || [];
 
+/** settings:set で主処理に渡ってきたもの。覚えたかどうかを見るため */
+const SAVED = {};
+
 /** 聞かれた窓口ごとの答え。知らないものは null */
 function answerFor(channel) {
   const name = String(channel || '');
@@ -58,7 +61,10 @@ const fake = {
     }
   },
   ipcRenderer: {
-    invoke: async (channel) => answerFor(channel),
+    invoke: async (channel, ...args) => {
+      if (String(channel) === 'settings:set' && args[0]) Object.assign(SAVED, args[0]);
+      return answerFor(channel);
+    },
     on: () => {},
     send: () => {},
     removeListener: () => {}
@@ -77,3 +83,7 @@ try {
 
 const { contextBridge } = require('electron');
 contextBridge.exposeInMainWorld('douga', exposed);
+// 検査用。覚えようとしたものを、そのまま見られるようにしておく
+contextBridge.exposeInMainWorld('dougaProbe', {
+  saved: () => JSON.parse(JSON.stringify(SAVED))
+});

@@ -787,8 +787,8 @@ input[type="number"] {
 /* 縦に並んでいるものは、線も横向きにする */
 .client-list .drop-before::before,
 .client-list .drop-after::after,
-.panel-blocks .drop-before::before,
-.panel-blocks .drop-after::after {
+.panel > .drop-before::before,
+.panel > .drop-after::after {
   left: 0;
   right: 0;
   width: auto;
@@ -797,9 +797,94 @@ input[type="number"] {
   bottom: auto;
 }
 .client-list .drop-before::before,
-.panel-blocks .drop-before::before { top: -3px; }
+.panel > .drop-before::before { top: -3px; }
 .client-list .drop-after::after,
-.panel-blocks .drop-after::after { bottom: -3px; }
+.panel > .drop-after::after { bottom: -3px; }
+
+/*
+ * 配置の並べ替え。
+ *
+ * ふだんは取っ手を一切出さない。出しっぱなしにすると、使うたびに
+ * 「隠す」が目に入って邪魔になる。並べ替え中だけ、かたまりの頭に
+ * 名前と「隠す」を出す。
+ */
+.block-handle {
+  display: none;
+}
+.arrange-toggle.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* 隠したものは、ふだんは出さない */
+.panel > [data-block].is-off {
+  display: none;
+}
+body.is-arranging .panel > [data-block] {
+  position: relative;
+  outline: 1px dashed var(--border);
+  outline-offset: 2px;
+  cursor: grab;
+  /*
+   * 取っ手を置く場所を、中身の上に空ける。
+   * id で指定しているかたまり（#probe-hint など）に負けるので、
+   * ここだけは強く指定する。並べ替えの間だけの見た目
+   */
+  padding-top: 28px !important;
+  margin-top: 8px !important;
+}
+body.is-arranging .panel > [data-block].is-dragging {
+  opacity: 0.45;
+}
+/*
+ * 中身が入るまで出していないかたまりも、並べ替え中だけは出す。
+ * 「解析の結果」のように、ふだんは空のうちは出していないものがある。
+ * 出していないと置き場所も決められないので、入れ物だけ薄く見せる。
+ */
+body.is-arranging .panel > [data-block][hidden] {
+  display: block !important;
+  opacity: 0.55;
+}
+/* 並べ替え中は、隠したものも薄く出す。でないと出し直せない */
+body.is-arranging .panel > [data-block].is-off {
+  display: block;
+  opacity: 0.4;
+}
+/*
+ * 取っ手は、かたまりの上の角に浮かせる。
+ *
+ * 中に挟むと、横に並べてある所（URL の帯など）では取っ手まで横に並び、
+ * 元の形が崩れて「どう置かれるか」が分からなくなる。浮かせておけば、
+ * 中身の形はそのままで並べ替えられる。
+ */
+body.is-arranging .panel > [data-block] > .block-handle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  z-index: 5;
+  max-width: calc(100% - 12px);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+/* 取っ手は小さく。中身の上に乗せる帯なので、高さを取らせない */
+body.is-arranging .panel > [data-block] > .block-handle > .block-off {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  min-height: 0;
+}
+.block-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
 /* 覚えたログイン情報の一覧も、長い名前で消すボタンを押し出さない */
 #password-list li > span {
   flex: 1;

@@ -113,6 +113,8 @@ const DEFAULTS = {
   topSize: 'normal',
   // 上のタブの並び。覚えていない名前は後ろに付く
   tabOrder: [],
+  // 画面の中のかたまりの並びと、隠してあるもの。タブ名 → {order, off}
+  panelLayout: {},
   // アプリ内ブラウザを開いたときに表示するページ
   browseHomePage: 'https://www.google.com',
   // アドレス欄に URL 以外を入れたときの検索先。%s が検索語に置き換わる

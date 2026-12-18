@@ -435,6 +435,113 @@ check(
   fresh.tabs,
 );
 
+group('タブの中身を並べ替える');
+/*
+ * 本当につまんで動かす。取っ手を押して隠し、閉じた後も隠れたままか見る。
+ * 覚えた形まで確かめないと、「その場では動くが次に開くと元どおり」が
+ * 通ってしまう。
+ */
+const look =
+  '(() => { try {' +
+  "const host = document.querySelector('.panel[data-panel=\\'settings\\']');" +
+  "const got = [...host.querySelectorAll(':scope > [data-block]')];" +
+  'const handleOf = (b) => {' +
+  "const h = b && b.querySelector(':scope > .block-handle');" +
+  "return h ? getComputedStyle(h).display : 'なし';" +
+  '};' +
+  "const titleOf = (b) => { const t = b && b.querySelector(':scope > .block-handle > .block-title');" +
+  "return t ? t.textContent : ''; };" +
+  'return JSON.stringify({' +
+  'order: got.map((b) => b.dataset.block),' +
+  "off: got.filter((b) => b.classList.contains('is-off')).map((b) => b.dataset.block)," +
+  "shown: got.filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.dataset.block)," +
+  "handle: handleOf(got[0])," +
+  'name: titleOf(got[0]),' +
+  "reset: !$('arrange-reset').hidden," +
+  "ghost: [...document.querySelectorAll('.panel[data-panel=\\'download\\'] > [data-block][hidden]')]" +
+  ".filter((b) => getComputedStyle(b).display !== 'none').length," +
+  'drag: window.probeDrag || null,' +
+  'saved: (window.dougaProbe.saved().panelLayout || {}).settings || null' +
+  '});' +
+  '} catch (err) { return JSON.stringify({ err: String((err && err.message) || err) }); } })()';
+const drag =
+  '(() => {' +
+  "const host = document.querySelector('.panel[data-panel=\\'settings\\']');" +
+  "const got = [...host.querySelectorAll(':scope > [data-block]')];" +
+  'const from = got[got.length - 1];' +
+  'const to = got[0];' +
+  'const at = to.getBoundingClientRect();' +
+  'const dt = new DataTransfer();' +
+  'const make = (kind) => new DragEvent(kind, {' +
+  'dataTransfer: dt, bubbles: true, cancelable: true,' +
+  'clientX: at.left + 10, clientY: at.top + 2' +
+  '});' +
+  "from.dispatchEvent(make('dragstart'));" +
+  "to.dispatchEvent(make('dragover'));" +
+  "const line = to.classList.contains('drop-before');" +
+  "to.dispatchEvent(make('drop'));" +
+  // 答えは window に置く。場面ごとの答えは --extra= の分しか戻ってこない
+  'window.probeDrag = { line, moved: from.dataset.block };' +
+  '})()';
+const arrange = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'https://example.org/', maxBrowseTabs: 5 },
+  session: null,
+  extra: look,
+  steps: [
+    "showTab('settings'); setArranging(true)",
+    drag,
+    "document.querySelector('.panel[data-panel=\\'settings\\'] > [data-block] > .block-handle > .block-off').click()",
+    'setArranging(false)',
+    "$('arrange-reset').hidden ? setArranging(true) : null; $('arrange-reset').click()",
+  ],
+});
+const before = arrange.extra || {};
+const on = arrange.step[0] || {};
+const dragged = arrange.step[1] || {};
+const hid = arrange.step[2] || {};
+const offAgain = arrange.step[3] || {};
+const reset = arrange.step[4] || {};
+check('画面が開く', !!arrange.extra, arrange.out.slice(-300));
+check('ふだんは取っ手を出さない', before.handle === 'none', before.handle);
+check('ふだんは「元に戻す」も出さない', before.reset === false, before.reset);
+check('並べ替えにすると取っ手が出る', on.handle === 'flex', on.handle);
+check('取っ手に名前が入る', on.name && on.name.length > 1, on.name);
+check('並べ替え中は「元に戻す」が出る', on.reset === true, on.reset);
+check('まだ中身は出ていないかたまりも、並べ替え中は出す', on.ghost > 0, on.ghost);
+const did = dragged.drag || {};
+check('入る場所に線が出る', did.line === true, dragged);
+check(
+  '動かした先に入る',
+  did.moved && dragged.order && dragged.order[0] === did.moved,
+  [did.moved, dragged.order && dragged.order[0]],
+);
+check(
+  '動かした並びを覚える',
+  dragged.saved && dragged.saved.order && dragged.saved.order[0] === did.moved,
+  dragged.saved,
+);
+check(
+  '元の数は変わらない',
+  dragged.order && dragged.order.length === (before.order || []).length,
+  dragged.order,
+);
+check('取っ手の「隠す」で隠れる', (hid.off || []).length === 1, hid.off);
+check('隠したものを覚える', hid.saved && (hid.saved.off || []).length === 1, hid.saved);
+check(
+  '並べ替え中は、隠したものも見える',
+  hid.off && hid.off.length === 1 && (hid.shown || []).includes(hid.off[0]),
+  [hid.off, hid.shown],
+);
+check(
+  '閉じると、隠したものは消える',
+  hid.off && !(offAgain.shown || []).includes(hid.off[0]),
+  [hid.off, offAgain.shown],
+);
+check('閉じると取っ手も消える', offAgain.handle === 'none', offAgain.handle);
+check('「元に戻す」で並びが戻る', (reset.order || []).join() === (before.order || []).join(), reset.order);
+check('「元に戻す」で隠したものも出る', (reset.off || []).length === 0, reset.off);
+check('「元に戻す」で覚えたことも消える', reset.saved === null, reset.saved);
+
 console.log(
   failures === 0 ? `\nrenderer: ${total} 件すべて成功` : `\nrenderer: ${failures} / ${total} 件 失敗`,
 );

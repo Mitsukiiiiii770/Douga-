@@ -27,6 +27,21 @@
         <!-- 編集 ここまで -->
         <button class="tab" data-tab="settings">設定</button>
       </nav>
+      <button
+        id="arrange-mode"
+        class="ghost small arrange-toggle"
+        title="このタブの中身を並べ替える・隠す"
+      >
+        配置
+      </button>
+      <button
+        id="arrange-reset"
+        class="ghost small arrange-reset"
+        title="このタブの並びを、はじめの形に戻す"
+        hidden
+      >
+        元に戻す
+      </button>
       <div class="bridge-state" id="bridge-state" title="拡張機能との接続状態">
         <span class="dot" id="bridge-dot"></span>
         <span id="bridge-label">接続待機中</span>
@@ -44,7 +59,7 @@
           <ul id="whats-new-list"></ul>
         </section>
 
-        <div class="url-bar">
+        <div class="url-bar" data-block="url-bar" data-block-name="URL と解析">
           <input
             id="url-input"
             type="url"
@@ -63,7 +78,7 @@
           <button id="clip-ignore" class="small ghost">閉じる</button>
         </div>
 
-        <div class="hint" id="probe-hint">
+        <div class="hint" id="probe-hint" data-block="probe-hint" data-block-name="使い方の案内">
           拡張機能からページを送ると、ここに自動で読み込まれます。
         </div>
 
@@ -89,7 +104,7 @@
         </div>
         <div class="notice pre" id="probe-fallback" hidden></div>
 
-        <div class="result" id="result" hidden>
+        <div class="result" id="result" hidden data-block="result" data-block-name="解析の結果">
           <div class="result-head">
             <img class="thumb" id="result-thumb" alt="" hidden />
             <div class="result-meta">
@@ -147,7 +162,7 @@
           </div>
         </div>
 
-        <div class="result" id="playlist" hidden>
+        <div class="result" id="playlist" hidden data-block="playlist" data-block-name="再生一覧">
           <h2 id="playlist-title"></h2>
           <p class="muted" id="playlist-sub"></p>
           <div class="row">
@@ -157,7 +172,7 @@
         </div>
 
         <!-- 札 ここから（この印から印までを消せば、札は丸ごと無くなる） -->
-        <section class="home" id="home" hidden>
+        <section class="home" id="home" hidden data-block="home" data-block-name="ホームの札">
           <div class="home-head">
             <span class="muted" id="home-hint"></span>
             <button id="home-edit" class="ghost small">組み替える</button>
@@ -170,7 +185,7 @@
         </section>
         <!-- 札 ここまで -->
 
-        <div class="captured" id="captured" hidden>
+        <div class="captured" id="captured" hidden data-block="captured" data-block-name="拡張機能が見つけた動画">
           <h3>拡張機能が検出した動画</h3>
           <p class="muted" id="captured-page"></p>
           <ul class="candidate-list" id="candidate-list"></ul>
@@ -208,14 +223,14 @@
           >弾幕</button>
           <button id="browse-capture" class="primary">この動画を取り込む</button>
         </div>
-        <div class="bookmark-bar" id="bookmark-bar" hidden></div>
+        <div class="bookmark-bar" id="bookmark-bar" hidden data-block="bookmark-bar" data-block-name="ブックマークバー"></div>
         <p class="notice" id="browse-download" hidden></p>
         <div class="login-offer" id="login-offer" hidden>
           <span id="login-offer-text"></span>
           <button id="login-offer-save" class="primary small">保存する</button>
           <button id="login-offer-skip" class="ghost small">保存しない</button>
         </div>
-        <p class="hint" id="browse-status">
+        <p class="hint" id="browse-status" data-block="browse-status" data-block-name="下の案内">
           ここで動画を再生すると、配信 URL を自動で見つけます。ログインが必要なサイトは、この中でログインしてください。
         </p>
         <div class="browse-panel" id="browse-panel" hidden>
@@ -312,7 +327,7 @@
 
       <!-- キュータブ -->
       <section class="panel" data-panel="queue">
-        <div class="queue-head">
+        <div class="queue-head" data-block="queue-head" data-block-name="キューの操作">
           <h2>ダウンロードキュー</h2>
           <div class="row">
             <input type="search" id="queue-filter" placeholder="題名や URL で絞り込み" spellcheck="false" />
@@ -320,7 +335,7 @@
             <button id="clear-finished" class="ghost">完了したものを消す</button>
           </div>
         </div>
-        <ul class="job-list" id="job-list"></ul>
+        <ul class="job-list" id="job-list" data-block="job-list" data-block-name="キューの一覧"></ul>
         <p class="empty" id="queue-empty">キューは空です。</p>
       </section>
 
@@ -350,7 +365,7 @@
       <section class="panel" data-panel="settings">
         <h2>設定</h2>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-start">
           <h3>起動</h3>
           <div class="row">
             <button id="app-restart" class="ghost">アプリを再起動</button>
@@ -474,7 +489,7 @@
           <p class="notice" id="shortcut-status" hidden></p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-update">
           <h3>更新</h3>
           <p class="muted" id="update-version">確認中…</p>
           <p class="muted">
@@ -551,7 +566,7 @@
           </p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-patch">
           <h3>パッチ置き場（GitHub を使わない更新）</h3>
           <p class="muted">
             指定したフォルダに置かれた更新を取り込みます。中身は変わったファイルだけで構いません。
@@ -565,7 +580,7 @@
           <p class="notice" id="patch-status" hidden></p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-versions">
           <h3>過去の版</h3>
           <p class="muted">
             更新する前の状態を自動で取っておきます。おかしくなったらここから戻せます。
@@ -578,7 +593,7 @@
           <p class="notice" id="version-status" hidden></p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-where">
           <h3>保存先</h3>
           <div class="row">
             <code id="download-dir"></code>
@@ -587,7 +602,7 @@
           </div>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-binaries">
           <h3>実行ファイル</h3>
           <div class="binary-row" id="ytdlp-row">
             <div>
@@ -629,7 +644,7 @@
           <p class="muted" id="install-progress" hidden></p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-download">
           <h3>ダウンロード動作</h3>
           <!-- GIF切り出し ここから -->
           <label class="check">
@@ -712,7 +727,7 @@
           </p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-enhance">
           <h3>ダウンロード後の高画質化</h3>
           <p class="muted">
             元動画に無い情報は復元できません。ここでできるのは「配信時の圧縮で入った
@@ -767,14 +782,16 @@
           </p>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-look">
           <h3>見た目</h3>
           <label class="field">
             <span>上の帯の大きさ</span>
             <select id="top-size"></select>
             <small class="muted">題名・タブ・アドレス欄の高さです。上のタブはつまんで並べ替えられます</small>
           </label>
+        </div>
 
+        <div class="setting-group" data-block="set-bridge">
           <h3>ブラウザ拡張機能との連携</h3>
           <div class="row">
             <label class="field">
@@ -802,7 +819,7 @@
           <button id="regen-token" class="ghost danger">トークンを再発行（全解除）</button>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-detectlog">
           <h3>検出ログ（うまく取れないときに）</h3>
           <p class="muted">
             どの URL を見つけて、どれをなぜ使わなかったかを 1 つのファイルに書き出します。
@@ -818,7 +835,7 @@
           <pre class="log-preview" id="diag-preview" hidden></pre>
         </div>
 
-        <div class="setting-group">
+        <div class="setting-group" data-block="set-note">
           <h3>注意</h3>
           <p class="muted">
             DRM（Widevine / PlayReady / FairPlay）で保護された動画には対応していません。
