@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>動く絵</title>
+<body style="margin:0;background:#111">
+<video id="v" src="tiny-video-sound.mp4" loop playsinline style="width:640px"></video>
+<script>const v=document.getElementById('v');const go=()=>v.play().catch(()=>{});go();setInterval(go,300);</script>

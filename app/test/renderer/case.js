@@ -94,6 +94,13 @@ app.whenReady().then(async () => {
       const got = extra ? await win.webContents.executeJavaScript(extra).catch(() => 'null') : 'null';
       console.log(`STEP${i} ` + got);
     }
+    // 浮かせた窓など、アプリの窓の外に出るものを画面ごと撮りたいときに、
+    // 終わらずに待つ。撮るのは外から（import -window root）
+    const hold = Number(argOf('--hold=')) || 0;
+    if (hold > 0) {
+      console.log('HOLD ' + hold);
+      await wait(hold);
+    }
   } catch (err) {
     console.log('ERROR ' + String((err && err.message) || err));
   }

@@ -444,12 +444,28 @@
             <span>裏で開いたタブ</span>
             <select id="background-tabs"></select>
           </label>
+          <label class="check">
+            <input type="checkbox" id="pip-detailed" />
+            <span>浮かせた窓に、シークバーと送り・戻しを出す</span>
+            <small class="muted">
+              切ると、Chromium が作る普通の小窓になります（再生／一時停止と前後の動画だけ）。
+              普通の小窓には、シークバーも n 秒送りも置けません
+            </small>
+          </label>
+          <label class="field">
+            <span>普通の小窓の、左右のボタン</span>
+            <select id="pip-buttons"></select>
+            <small class="muted">
+              Chromium が作る小窓には、前後の動画の場所しかありません。
+              n 秒の送り・戻しを出すには、この場所を借ります
+            </small>
+          </label>
           <label class="field">
             <span>浮かせた窓の送り・戻し（秒）</span>
             <input type="number" id="pip-skip" min="1" max="300" step="1" />
             <small class="muted">
-              「浮かせる」(Ctrl+Shift+P) で出した小窓に、この秒数の送り・戻しが出ます。
-              前後の動画への移動は、サイトが用意していればそのまま出ます
+              「浮かせる」(Ctrl+Shift+P) で出した小窓の、◀◀ と ▶▶ が動かす秒数です。
+              前後の動画と「広告スキップ」は、そのページに在るときだけ出ます
             </small>
           </label>
           <label class="check">

@@ -177,10 +177,15 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
   plain.handlers.seekforward({ seekOffset: 9999 });
   check('終わりより先へも行かない', plain.vid.currentTime === 300, plain.vid.currentTime);
   check(
-    '次の動画が無ければ、ボタンを出さない',
-    plain.handlers.nexttrack === null || plain.handlers.nexttrack === undefined,
-    '押しても何も起きないボタンは出さない'
+    '左右のボタンは、既定では送り・戻しに使う',
+    typeof plain.handlers.nexttrack === 'function',
+    'Chromium の小窓には送り・戻しのボタンが無いので、この場所を借りる'
   );
+  plain.vid.currentTime = 50;
+  plain.handlers.nexttrack();
+  check('右のボタンで、その秒数だけ進む', plain.vid.currentTime === 65, plain.vid.currentTime);
+  plain.handlers.previoustrack();
+  check('左のボタンで、その秒数だけ戻る', plain.vid.currentTime === 50, plain.vid.currentTime);
   check('付け直し続ける', plain.timers.length === 1, plain.timers.length);
 
   // サイトが自分の操作を付け直して、こちらのものを消した場面
@@ -192,23 +197,51 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
     typeof plain.handlers.seekforward === 'function' && typeof plain.handlers.seekto === 'function'
   );
 
+  group('左右のボタンを、前後の動画に使うとき');
   const withNext = fakePage({ controls: [{ sel: pip.NEXT_HINTS[0] }] });
-  withNext.run(pip.controlScript(10));
+  withNext.run(pip.controlScript(10, 'track'));
   check('次の動画が在れば、ボタンを出す', typeof withNext.handlers.nexttrack === 'function');
   withNext.handlers.nexttrack();
   check('押すと、そのページの「次へ」が押される', withNext.made[0].pressed === 1, withNext.made[0].pressed);
 
-  const withAd = fakePage({
-    controls: [{ sel: pip.AD_SKIP_HINTS[0] }, { sel: pip.NEXT_HINTS[0] }]
-  });
-  withAd.run(pip.controlScript(10));
-  withAd.handlers.nexttrack();
-  check('広告が流れていれば、まず広告を飛ばす', withAd.made[0].pressed === 1, withAd.made[0].pressed);
-  check('そのとき次の動画へは行かない', withAd.made[1].pressed === 0, withAd.made[1].pressed);
+  const noNext = fakePage({ controls: [] });
+  noNext.run(pip.controlScript(10, 'track'));
+  check(
+    '次の動画が無ければ、ボタンを出さない',
+    noNext.handlers.nexttrack === null || noNext.handlers.nexttrack === undefined,
+    '押しても何も起きないボタンは出さない'
+  );
 
   const byWord = fakePage({ controls: [{ sel: 'any', label: '次の動画' }] });
-  byWord.run(pip.controlScript(10));
+  byWord.run(pip.controlScript(10, 'track'));
   check('印が無くても、説明の言葉から探す', typeof byWord.handlers.nexttrack === 'function');
+
+  group('広告を飛ばすボタン');
+  const withAd = fakePage({ controls: [{ sel: pip.AD_SKIP_HINTS[0] }] });
+  withAd.run(pip.controlScript(10));
+  check('広告を飛ばせるなら、その手を付ける', typeof withAd.handlers.skipad === 'function');
+  withAd.handlers.skipad();
+  check('押すと、そのページの飛ばすボタンが押される', withAd.made[0].pressed === 1, withAd.made[0].pressed);
+  check(
+    '広告が無ければ、ボタンを出さない',
+    plain.handlers.skipad === null || plain.handlers.skipad === undefined
+  );
+
+  group('左右のボタンの使い道');
+  check('既定は送り・戻し', pip.buttonsFrom({}) === 'seek');
+  check('何も渡されなくても落ちない', pip.buttonsFrom(null) === 'seek');
+  check('選んだものを使う', pip.buttonsFrom({ pipButtons: 'track' }) === 'track');
+  check('知らない値は既定に戻す', pip.buttonsFrom({ pipButtons: 'なにか' }) === 'seek');
+  check('全てに名前がある', pip.BUTTON_MODES.every((m) => m.id && m.name));
+
+  group('くわしい操作の付いた窓');
+  const docWin = pip.docScript(12);
+  check('使えない所では、普通の小窓に任せる', docWin.includes("'nodoc'"));
+  check('時間を切って諦める', docWin.includes(String(pip.OPEN_WAIT)));
+  check('シークバーを置く', docWin.includes("type = 'range'"));
+  check('選んだ秒数が入る', docWin.includes('12'));
+  check('映像は元の場所へ戻す', docWin.includes('pagehide') && docWin.includes('insertBefore'));
+  check('文として組み立てられる', typeof new Function(docWin) === 'function');
 
   const live = fakePage({ video: { duration: Infinity, currentTime: 0 } });
   live.run(pip.controlScript(10));

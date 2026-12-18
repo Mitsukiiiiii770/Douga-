@@ -162,7 +162,10 @@ contextBridge.exposeInMainWorld('douga', {
     // 動画を浮かせる（ピクチャインピクチャ）
     pipScript: () => pip.SCRIPT,
     // 浮かせた窓に出す送り・戻し
-    pipControls: (seconds) => pip.controlScript(seconds),
+    pipControls: (seconds, buttons) => pip.controlScript(seconds, buttons),
+    pipButtonModes: () => pip.BUTTON_MODES,
+    pipButtons: (all) => pip.buttonsFrom(all),
+    pipDoc: (seconds) => pip.docScript(seconds),
     pipSkip: (all) => pip.skipFrom(all),
     pipNotice: (result) => pip.noticeFor(result),
     holdScript: () => mediaHold.HOLD,

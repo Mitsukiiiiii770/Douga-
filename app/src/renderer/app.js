@@ -785,6 +785,10 @@ async function loadSettings() {
   applyAllLayouts();
   $('pip-skip').value = api.browse.pipSkip(s);
   browseState.pipSkip = api.browse.pipSkip(s);
+  browseState.pipDetailed = s.pipDetailed !== false;
+  $('pip-detailed').checked = browseState.pipDetailed;
+  fillPipButtons(api.browse.pipButtons(s));
+  browseState.pipButtons = api.browse.pipButtons(s);
   $('tab-preview').checked = s.tabPreview !== false;
   $('tab-preview-live').checked = s.tabPreviewLive !== false;
   $('tab-preview-loads').checked = s.tabPreviewLoads === true;
@@ -1055,7 +1059,9 @@ const browseState = {
   tabPreview: true,
   tabPreviewLive: true,
   tabPreviewLoads: false,
-  pipSkip: 10
+  pipSkip: 10,
+  pipDetailed: true,
+  pipButtons: 'seek'
 };
 
 /**
@@ -1589,6 +1595,8 @@ async function initBrowse() {
     browseState.tabMode = api.browse.tabMode(cfg);
     browseState.tabPreview = cfg.tabPreview !== false;
     browseState.pipSkip = api.browse.pipSkip(cfg);
+    browseState.pipDetailed = cfg.pipDetailed !== false;
+    browseState.pipButtons = api.browse.pipButtons(cfg);
     browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
     browseState.restoreTabs = cfg.restoreTabs === true;
@@ -1678,13 +1686,29 @@ function sayInBrowse(text) {
 function popOut() {
   const tab = activeTab;
   if (!tab || !tab.ready) return;
-  try {
+  // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
+  const ask = (script) => tab.view.executeJavaScript(script, true);
+  const simple = () => {
     // 先に、浮かせた窓に出す送り・戻しのボタンを用意しておく
-    tab.view.executeJavaScript(api.browse.pipControls(browseState.pipSkip)).catch(() => {});
-    // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
     tab.view
-      .executeJavaScript(api.browse.pipScript(), true)
-      .then((got) => sayInBrowse(api.browse.pipNotice(got)))
+      .executeJavaScript(api.browse.pipControls(browseState.pipSkip, browseState.pipButtons))
+      .catch(() => {});
+    return ask(api.browse.pipScript());
+  };
+  try {
+    if (browseState.pipDetailed === false) {
+      simple()
+        .then((got) => sayInBrowse(api.browse.pipNotice(got)))
+        .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
+      return;
+    }
+    // くわしい操作の付いた窓を先に試す。使えない所では普通の小窓に戻す
+    ask(api.browse.pipDoc(browseState.pipSkip))
+      .then((got) => {
+        if (got !== 'nodoc') return api.browse.pipNotice(got);
+        return simple().then((again) => api.browse.pipNotice(again));
+      })
+      .then((word) => sayInBrowse(word))
       .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
   } catch {
     sayInBrowse(api.browse.pipNotice('ng:'));
@@ -3671,6 +3695,30 @@ $('tab-preview').addEventListener('change', async (event) => {
   browseState.tabPreview = event.target.checked;
   if (!event.target.checked) hideTabCard();
   await api.settings.set({ tabPreview: event.target.checked });
+});
+
+/** 普通の小窓にしたときの、左右のボタンの使い道を選ぶ欄を埋める */
+function fillPipButtons(current) {
+  const select = $('pip-buttons');
+  if (select.children.length === 0) {
+    for (const mode of api.browse.pipButtonModes()) {
+      const option = document.createElement('option');
+      option.value = mode.id;
+      option.textContent = mode.name;
+      select.appendChild(option);
+    }
+  }
+  select.value = current;
+}
+
+$('pip-buttons').addEventListener('change', async (event) => {
+  browseState.pipButtons = event.target.value;
+  await api.settings.set({ pipButtons: event.target.value });
+});
+
+$('pip-detailed').addEventListener('change', async (event) => {
+  browseState.pipDetailed = event.target.checked;
+  await api.settings.set({ pipDetailed: event.target.checked });
 });
 
 $('pip-skip').addEventListener('change', async (event) => {

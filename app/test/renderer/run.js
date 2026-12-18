@@ -315,7 +315,12 @@ const seek = openCase({
     '  const little = await ask("document.getElementById(\'v\').currentTime");' +
     '  await ask("window.__acts.seekto && window.__acts.seekto({seekTime: 3})");' +
     '  const jumped = await ask("document.getElementById(\'v\').currentTime");' +
-    '  return JSON.stringify({ names, live, told, ahead, back, little, jumped });' +
+    // 小窓に出るのは左右 2 つのボタンだけ。既定ではここが送り・戻しになる
+    '  await ask("window.__acts.nexttrack && window.__acts.nexttrack()");' +
+    '  const sideNext = await ask("document.getElementById(\'v\').currentTime");' +
+    '  await ask("window.__acts.previoustrack && window.__acts.previoustrack()");' +
+    '  const sidePrev = await ask("document.getElementById(\'v\').currentTime");' +
+    '  return JSON.stringify({ names, live, told, ahead, back, little, jumped, sideNext, sidePrev });' +
     '})()',
 });
 const acts = seek.extra || {};
@@ -328,14 +333,17 @@ check(
   'これが無いと、浮かせた窓にシークバーが出ない',
 );
 check(
-  '次の動画が無いページでは、ボタンを出さない',
-  !(acts.live || []).includes('nexttrack'),
-  '押しても何も起きないボタンは出さない',
+  '小窓の左右のボタンも付ける',
+  (acts.live || []).includes('nexttrack') && (acts.live || []).includes('previoustrack'),
+  'Chromium の小窓には、ここにしかボタンを置けない',
 );
+check('広告が無ければ、飛ばすボタンは出さない', !(acts.live || []).includes('skipad'), acts.names);
 check('送ると、その秒数だけ進む', acts.ahead === 15, acts);
 check('戻すと、その秒数だけ戻る', acts.back === 10, acts);
 check('窓から秒数を言われたら、そちらに従う', acts.little === 11, acts);
 check('シークバーを掴んだ所へ飛ぶ', acts.jumped === 3, acts);
+check('右のボタンで、その秒数だけ進む', acts.sideNext === 8, acts);
+check('左のボタンで、その秒数だけ戻る', acts.sidePrev === 3, acts);
 
 
 group('ページが自分で絵を出しているとき');
