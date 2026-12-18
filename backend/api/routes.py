@@ -16,8 +16,9 @@ from fastapi.responses import FileResponse
 from backend.core.cut import MAX_SECONDS, cut
 from backend.core.errors import EditorError
 from backend.core.models import timeline_from
-from backend.core.probe import probe
+from backend.core.probe import audio_info, probe
 from backend.core.render import render
+from backend.core import voice
 from backend.api.jobs import Canceled, Workspace, explain
 
 router = APIRouter(prefix="/api")
@@ -107,34 +108,72 @@ def add_image(request: Request, body: dict) -> dict:
 
     置くのは作業用の場所。利用者のフォルダには何も足さない。
     """
-    raw = str(body.get("data") or "")
-    name = str(body.get("name") or "画像")
-    payload = raw.split(",", 1)[1] if raw.startswith("data:") else raw
-    try:
-        content = base64.b64decode(payload, validate=True)
-    except (ValueError, binascii.Error) as e:
-        raise HTTPException(400, "画像を読み取れませんでした。") from e
-    if not content:
-        raise HTTPException(400, "画像が空です。")
-    if len(content) > MAX_IMAGE_BYTES:
-        raise HTTPException(400, f"画像が大きすぎます（{MAX_IMAGE_BYTES // (1024 * 1024)}MB まで）。")
-
-    folder = request.app.state.image_dir
-    folder.mkdir(parents=True, exist_ok=True)
-    suffix = Path(name).suffix.lower()
-    if suffix not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
-        suffix = ".png"
-    saved = folder / f"{uuid.uuid4().hex[:12]}{suffix}"
-    saved.write_bytes(content)
-
+    saved = _store(request, body, (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"), ".png")
     try:
         # 本当に絵として読めるかを、重ねる前に確かめる。
         # ここで弾かないと、書き出しの途中で ffmpeg が止まる
         info = probe(saved)
     except EditorError as e:
         saved.unlink(missing_ok=True)
-        raise HTTPException(400, f"画像として読めませんでした: {name}") from e
-    return {"path": str(saved), "name": name, "width": info.width, "height": info.height}
+        raise HTTPException(400, f"画像として読めませんでした: {body.get('name')}") from e
+    return {
+        "path": str(saved),
+        "name": str(body.get("name") or "画像"),
+        "width": info.width,
+        "height": info.height,
+    }
+
+
+@router.post("/sound")
+def add_sound(request: Request, body: dict) -> dict:
+    """重ねる音（BGM・効果音）を受け取る。画像と同じく、置き場所はこちらで決める。"""
+    saved = _store(request, body, (".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac"), ".mp3")
+    try:
+        info = audio_info(saved)
+    except EditorError as e:
+        saved.unlink(missing_ok=True)
+        raise HTTPException(400, f"音として読めませんでした: {body.get('name')}") from e
+    return {"path": str(saved), "name": str(body.get("name") or "音"), "seconds": info.duration}
+
+
+@router.get("/voice/status")
+def voice_status(request: Request) -> dict:
+    """読み上げが使えるか。入っていなくても失敗にはしない。"""
+    return voice.status(request.app.state.voice_url)
+
+
+@router.get("/voice/speakers")
+def voice_speakers(request: Request) -> list[dict]:
+    try:
+        return voice.speakers(request.app.state.voice_url)
+    except EditorError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/voice/say")
+def voice_say(request: Request, body: dict) -> dict:
+    """読み上げて、重ねられる音にする。
+
+    同梱していない。利用者が自分で入れて動かしている VOICEVOX につなぐ。
+    """
+    folder = request.app.state.image_dir
+    made = folder / f"{uuid.uuid4().hex[:12]}.wav"
+    try:
+        voice.say(
+            str(body.get("text") or ""),
+            int(body.get("speaker") or 0),
+            made,
+            base=request.app.state.voice_url,
+            speed=float(body.get("speed") or 1.0),
+        )
+        info = probe(made)
+    except EditorError as e:
+        made.unlink(missing_ok=True)
+        raise HTTPException(400, str(e)) from e
+    except (TypeError, ValueError) as e:
+        made.unlink(missing_ok=True)
+        raise HTTPException(400, "読み上げの指定が正しくありません。") from e
+    return {"path": str(made), "seconds": info.duration}
 
 
 @router.post("/preview")
@@ -199,6 +238,31 @@ def reveal(request: Request, body: dict) -> dict:
     path = Path(body.get("path", ""))
     request.app.state.on_reveal(path)
     return {"ok": True}
+
+
+def _store(request: Request, body: dict, suffixes: tuple[str, ...], fallback: str) -> Path:
+    """画面から送られた中身を、作業用の場所に置く。
+
+    ブラウザは、選んだファイルの置き場所を教えない（教えないようになっている）。
+    中身を受け取り、置き場所はこちらで決める。利用者のフォルダには何も足さない。
+    """
+    raw = str(body.get("data") or "")
+    payload = raw.split(",", 1)[1] if raw.startswith("data:") else raw
+    try:
+        content = base64.b64decode(payload, validate=True)
+    except (ValueError, binascii.Error) as e:
+        raise HTTPException(400, "中身を読み取れませんでした。") from e
+    if not content:
+        raise HTTPException(400, "中身が空です。")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(400, f"大きすぎます（{MAX_IMAGE_BYTES // (1024 * 1024)}MB まで）。")
+
+    folder = request.app.state.image_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    suffix = Path(str(body.get("name") or "")).suffix.lower()
+    saved = folder / f"{uuid.uuid4().hex[:12]}{suffix if suffix in suffixes else fallback}"
+    saved.write_bytes(content)
+    return saved
 
 
 def _with_paths(work: Workspace, body: dict) -> dict:

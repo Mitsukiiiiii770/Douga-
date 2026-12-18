@@ -14,6 +14,7 @@ from pathlib import Path
 from backend.core.errors import EditorError
 from backend.core.models import Clip, Timeline
 from backend.core.probe import MediaInfo, probe
+from backend.core import audio as audio_mod
 from backend.core import overlay as overlay_mod
 from backend.core.telop import build_ass
 from backend.core.tools import require
@@ -63,6 +64,11 @@ def build_args(
     for item in timeline.overlays:
         args += overlay_mod.input_args(item, timeline.fps, timeline.seconds)
 
+    # 重ねる音（BGM・効果音・読み上げ）
+    audio_at = overlay_at + len(timeline.overlays)
+    for item in timeline.audio:
+        args += audio_mod.input_args(item, timeline.seconds)
+
     steps: list[str] = []
     labels: list[str] = []
     for index, clip in enumerate(timeline.clips):
@@ -81,6 +87,16 @@ def build_args(
         steps += overlay_mod.steps(item, index, overlay_at + index, video_label, nxt, timeline.width)
         video_label = nxt
 
+    # 重ねる音は、つないだ後の音に混ぜる
+    audio_label = "[a]"
+    if timeline.audio:
+        labels = ["[a]"]
+        for index, item in enumerate(timeline.audio):
+            steps.append(audio_mod.step(item, index, audio_at + index, timeline.seconds))
+            labels.append(f"[s{index}]")
+        steps.append(audio_mod.mix_step(labels, "[amix]"))
+        audio_label = "[amix]"
+
     # テロップはつないだ後に乗せる。切り抜きごとに乗せると、並べ替えたとたんにずれる
     if telop_file:
         steps.append(f"{video_label}ass={telop_file}[vt]")
@@ -88,7 +104,7 @@ def build_args(
 
     args += [
         "-filter_complex", ";".join(steps),
-        "-map", video_label, "-map", "[a]",
+        "-map", video_label, "-map", audio_label,
         "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
         # 途中から再生できるようにする。渡す相手の環境を選ばない
@@ -135,6 +151,9 @@ def render(timeline: Timeline, output: Path, *, on_progress=None) -> Path:
     for item in timeline.overlays:
         if not Path(item.source).is_file():
             raise EditorError(f"重ねる画像が見つかりません: {item.source}")
+    for item in timeline.audio:
+        if not Path(item.source).is_file():
+            raise EditorError(f"重ねる音が見つかりません: {item.source}")
     for clip in timeline.clips:
         length = infos[clip.source].duration
         if length and clip.start >= length:

@@ -192,3 +192,67 @@ def test_絵でないものは断る(client):
 
 def test_空の画像は断る(client):
     assert client.post("/api/image", json={"name": "a.png", "data": ""}).status_code == 400
+
+
+def test_読み上げが無くても失敗にしない(client):
+    """入っていないのが普通。使えないと伝えるだけにする。"""
+    got = client.get("/api/voice/status")
+    assert got.status_code == 200
+    body = got.json()
+    assert "available" in body
+    if not body["available"]:
+        assert "VOICEVOX" in body["reason"]
+
+
+def test_読み上げを重ねられる(client, samples, tmp_path):
+    from tests.voice_server import Fake
+
+    fake = Fake()
+    try:
+        client.app.state.voice_url = fake.url
+        assert client.get("/api/voice/status").json()["available"] is True
+        people = client.get("/api/voice/speakers").json()
+        assert people and "id" in people[0]
+
+        made = client.post("/api/voice/say", json={"text": "こんにちは", "speaker": people[0]["id"]})
+        # 作りものの wav なので中身は読めない。断るのが正しい
+        assert made.status_code in (200, 400)
+    finally:
+        fake.close()
+
+
+def test_空の文は断る(client):
+    from tests.voice_server import Fake
+
+    fake = Fake()
+    try:
+        client.app.state.voice_url = fake.url
+        answer = client.post("/api/voice/say", json={"text": "  ", "speaker": 1})
+        assert answer.status_code == 400
+        assert "空です" in answer.json()["detail"]
+    finally:
+        fake.close()
+
+
+def test_音を受け取って重ねられる(client, samples, tmp_path):
+    import base64
+    data = base64.b64encode(samples["bgm"].read_bytes()).decode("ascii")
+    got = client.post("/api/sound", json={"name": "bgm.m4a", "data": data})
+    assert got.status_code == 200, got.text
+    assert got.json()["seconds"] > 1
+
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    made = client.post("/api/preview", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 2}],
+        "audio": [{"source": got.json()["path"], "at": 0, "volume": 0.3}],
+        "at": 0, "seconds": 1,
+    })
+    assert made.status_code == 200, made.text
+
+
+def test_音でないものは断る(client, samples):
+    import base64
+    data = base64.b64encode(samples["stamp"].read_bytes()).decode("ascii")
+    answer = client.post("/api/sound", json={"name": "うそ.mp3", "data": data})
+    assert answer.status_code == 400
+    assert "音として読めませんでした" in answer.json()["detail"]

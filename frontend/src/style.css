@@ -101,3 +101,6 @@ input[type="color"] { width: 2.4em; height: 1.9em; padding: 1px; background: #22
 }
 .stage-image { position: absolute; }
 .thumb { width: 48px; height: 32px; object-fit: contain; background: #0b0d12; border-radius: 4px; }
+
+.voice { margin: 8px 0; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.voice p { margin: 0; line-height: 1.6; }

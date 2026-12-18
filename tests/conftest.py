@@ -23,6 +23,7 @@ def samples() -> dict[str, Path]:
         "silent": SAMPLES / "silent.mp4",
         "portrait": SAMPLES / "portrait.mp4",
         "stamp": SAMPLES / "stamp.png",
+        "bgm": SAMPLES / "bgm.m4a",
     }
     if not made["sound"].is_file():
         _make([
@@ -50,5 +51,11 @@ def samples() -> dict[str, Path]:
         _make([
             "-f", "lavfi", "-i", "color=c=red@0.8:s=120x80,format=rgba",
             "-frames:v", "1", str(made["stamp"]),
+        ])
+    if not made["bgm"].is_file():
+        # 重ねる音。本編と違う高さにして、混ざったかを見分けられるようにする
+        _make([
+            "-f", "lavfi", "-i", "sine=frequency=220:duration=2",
+            "-c:a", "aac", str(made["bgm"]),
         ])
     return made

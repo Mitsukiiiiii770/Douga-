@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.jobs import Workspace
+from backend.core.voice import DEFAULT_URL
 from backend.api.routes import router
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -27,6 +28,8 @@ def create_app(output_dir: Path, *, on_saved=None, on_reveal=None) -> FastAPI:
     # 画面から受け取った画像の置き場。利用者のフォルダには足さない
     app.state.image_holder = tempfile.TemporaryDirectory(prefix="editor-images-")
     app.state.image_dir = Path(app.state.image_holder.name)
+    # 読み上げのつなぎ先。自分の PC の中だけ
+    app.state.voice_url = DEFAULT_URL
     app.state.on_saved = on_saved or (lambda path: None)
     app.state.on_reveal = on_reveal or (lambda path: None)
 

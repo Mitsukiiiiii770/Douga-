@@ -26,6 +26,15 @@ Dougaの「編集」タブの中で動く。処理はすべて自分のPC内で�
 
 - `backend/core` はFastAPIに依存させない。CLIとAPIは同じ関数を呼ぶ
 - 外部ツールの探索は `backend/core/tools.py` だけで行う。`--tools-dir` を先に見る
+- amixは既定で音量を入力の数で割る（normalize=1）。BGMを1つ足しただけで本編の音が半分になる。
+  `normalize=0` にして、音量は1つずつ指定する
+- amixには `duration=first` を付ける。付けないと、重ねた音のほうが長い場合に動画が伸びる
+- 繰り返す音（BGM）も `-stream_loop -1` ＋ `-t` で本編の長さに区切る。画像と同じ理由
+- 音声合成は同梱しない。エンジンにもキャラクターにもそれぞれの利用規約があり、配布物に
+  抱え込むと、その条件を配る側が引き受けることになる。利用者が自分で入れて動かしている
+  VOICEVOXにつなぐだけにして、規約の相手を利用者自身にする
+- 読み上げのつなぎ先は127.0.0.1（とlocalhost）だけにする。読み上げる文をそのまま送るので、
+  外へ向けられると中身が漏れる
 - 重ねる画像の置き場所と大きさは、画面を1とした割合で持つ。画素で持つと、書き出す大きさを
   変えたとたんに全部ずれる（1280x720で合わせたものが1920x1080で崩れる）
 - 続けて出す入力（`-loop 1`）には必ず `-t` を付ける。付けないと終わりの無い入力になり、
@@ -81,6 +90,8 @@ editor/
 │  │  ├─ telop.py         # テロップ → ASS字幕
 │  │  ├─ overlay.py       # 画像の重ね
 │  │  ├─ cut.py           # 一部分だけ取り出す（確認用）
+│  │  ├─ audio.py         # BGM・効果音・読み上げの重ね
+│  │  ├─ voice.py         # VOICEVOXにつなぐ（同梱しない）
 │  │  └─ render.py        # 組み立て → ffmpegの引数 → mp4
 │  ├─ api/
 │  │  ├─ main.py          # FastAPI本体。frontend/dist も配信
@@ -92,7 +103,8 @@ editor/
 │  ├─ version.py
 │  └─ setup/              # start.batが出す日本語の文
 ├─ frontend/src/          # App.tsx, api.ts, components/（Timeline, TelopPanel,
-│                         #   OverlayPanel, Layout, PreviewPanel, ExportPanel）
+│                         #   OverlayPanel, AudioPanel, Layout, PreviewPanel,
+│                         #   ExportPanel）
 ├─ integration/           # 組み込みの約束
 ├─ scripts/release.py     # 配布物
 ├─ tests/
@@ -140,8 +152,14 @@ editor/
 - [x] 見たい所の前後だけを、実物と同じ道のりで書き出して確かめる
 - [ ] 当たり付けに時間の概念を入れるか（いまは全部まとめて出している）
 
-### フェーズ5 音声合成の接続
-- [ ] 利用者が自分で入れたVOICEVOXがあれば使う（同梱はしない。規約の相手を利用者自身にする）
+### フェーズ5 音声
+- [x] BGM・効果音の重ね（置く位置・音量・入りと終わり・繰り返し）
+- [x] 読み上げ（VOICEVOX）の接続。同梱はしない。つなぎ先は127.0.0.1だけ
+- [x] 本物のffmpegで、混ぜたときに本編の音が小さくならないことを検証
+- [ ] 読み上げに合わせて口を動かす（立ち絵の差し替え）
+
+### フェーズ6 Dougaへの組み込み
+- [ ] Windowsでの通しの確認と、最初のRelease
 
 ## 環境メモ
 

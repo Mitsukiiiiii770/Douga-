@@ -76,3 +76,35 @@ def _fps(rate) -> float:
         return float(top) / float(bottom or 1)
     except (TypeError, ValueError, ZeroDivisionError):
         return 0.0
+
+
+def audio_info(path: Path) -> MediaInfo:
+    """音だけのファイルを調べる。
+
+    probe() は映像が無いと断る。BGM や読み上げには映像が無いので、
+    こちらを使う。映像の大きさは 0 で返す。
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise EditorError(f"音が見つかりません: {path}")
+    out = run(
+        "ffprobe",
+        ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+        timeout=60,
+    )
+    try:
+        data = json.loads(out)
+    except ValueError as e:
+        raise EditorError("音の情報を読み取れませんでした。", str(e)) from e
+
+    streams = data.get("streams") or []
+    sound = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if not sound:
+        raise EditorError(f"音が入っていません: {path.name}")
+
+    duration = _seconds(data.get("format", {}).get("duration"), sound.get("duration"))
+    if duration <= 0:
+        # ffprobe は拡張子から推測するので、中身が壊れていても成功を返すことがある
+        raise EditorError(f"中身を読み取れませんでした: {path.name}")
+
+    return MediaInfo(path=path, duration=duration, width=0, height=0, fps=0.0, has_audio=True)

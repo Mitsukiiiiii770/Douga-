@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from backend.core.errors import BadTimeline
+from backend.core.audio import MAX_AUDIO, AudioItem
 from backend.core.overlay import ANCHORS, MAX_OVERLAYS, Overlay
 from backend.core.telop import ALIGNMENTS, MAX_TEXT, Telop
 
@@ -43,6 +44,7 @@ class Timeline:
     clips: list[Clip] = field(default_factory=list)
     telops: list[Telop] = field(default_factory=list)
     overlays: list[Overlay] = field(default_factory=list)
+    audio: list[AudioItem] = field(default_factory=list)
     width: int = 1280
     height: int = 720
     fps: int = 30
@@ -71,10 +73,15 @@ def timeline_from(data: dict) -> Timeline:
     if len(overlays) > MAX_OVERLAYS:
         raise BadTimeline(f"重ねる画像は {MAX_OVERLAYS} 枚までです。")
 
+    audio = [_audio_from(raw, index) for index, raw in enumerate(data.get("audio") or [])]
+    if len(audio) > MAX_AUDIO:
+        raise BadTimeline(f"重ねる音は {MAX_AUDIO} 個までです。")
+
     return Timeline(
         clips=clips,
         telops=telops,
         overlays=overlays,
+        audio=audio,
         width=_even(_number(data.get("width"), 1280, 16, MAX_SIZE, "横幅")),
         height=_even(_number(data.get("height"), 720, 16, MAX_SIZE, "縦幅")),
         fps=int(_number(data.get("fps"), 30, 1, MAX_FPS, "1 秒あたりの枚数")),
@@ -162,6 +169,33 @@ def _overlay_from(raw: dict, index: int) -> Overlay:
         width=_number(raw.get("width"), 0.3, 0.01, 1.0, f"{where}の大きさ"),
         opacity=_number(raw.get("opacity"), 1.0, 0.0, 1.0, f"{where}の濃さ"),
         anchor=anchor,
+    )
+
+
+def _audio_from(raw: dict, index: int) -> AudioItem:
+    """重ねる音 1 つ（BGM・効果音・読み上げ）。
+
+    置く位置はつないだ後の全体で数える。切り抜きごとに数えると、
+    並べ替えたとたんに全部ずれる。
+    """
+    where = f"{index + 1} 個目の音"
+    if not isinstance(raw, dict) or not raw.get("source"):
+        raise BadTimeline(f"{where}が決まっていません。")
+
+    start = _number(raw.get("start"), 0.0, 0.0, None, f"{where}の切り出しの開始")
+    end = _number(raw.get("end"), 0.0, 0.0, None, f"{where}の切り出しの終了")
+    if end and end <= start:
+        raise BadTimeline(f"{where}の切り出しの長さが 0 です。")
+
+    return AudioItem(
+        source=Path(raw["source"]),
+        at=_number(raw.get("at"), 0.0, 0.0, None, f"{where}を置く位置"),
+        start=start,
+        end=end,
+        volume=_number(raw.get("volume"), 1.0, 0.0, 4.0, f"{where}の音量"),
+        fade_in=_number(raw.get("fadeIn"), 0.0, 0.0, 60.0, f"{where}の入りの長さ"),
+        fade_out=_number(raw.get("fadeOut"), 0.0, 0.0, 60.0, f"{where}の終わりの長さ"),
+        loop=bool(raw.get("loop")),
     )
 
 

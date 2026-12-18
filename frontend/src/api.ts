@@ -67,6 +67,25 @@ export interface Overlay {
   preview: string;
 }
 
+/** 重ねる音。BGM・効果音・読み上げのどれも同じ形で持つ */
+export interface AudioItem {
+  key: string;
+  source: string;
+  name: string;
+  at: number;
+  start: number;
+  end: number;
+  volume: number;
+  fadeIn: number;
+  fadeOut: number;
+  loop: boolean;
+}
+
+export interface Speaker {
+  id: number;
+  name: string;
+}
+
 export interface Job {
   id: string;
   percent: number;
@@ -94,6 +113,7 @@ export interface Build {
   clips: Omit<Clip, "key" | "name">[];
   telops: Omit<Telop, "key">[];
   overlays: Omit<Overlay, "key" | "name" | "preview">[];
+  audio: Omit<AudioItem, "key" | "name">[];
   width: number;
   height: number;
   fps: number;
@@ -102,6 +122,13 @@ export interface Build {
 export const api = {
   state: () => call<{ outputDir: string; sources: Source[]; job: Job | null }>("/state"),
   open: (path: string) => call<Source>("/open", { path }),
+  sound: (name: string, data: string) =>
+    call<{ path: string; name: string; seconds: number }>("/sound", { name, data }),
+  voiceStatus: () =>
+    call<{ available: boolean; reason?: string; version?: string }>("/voice/status"),
+  voiceSpeakers: () => call<Speaker[]>("/voice/speakers"),
+  voiceSay: (text: string, speaker: number, speed: number) =>
+    call<{ path: string; seconds: number }>("/voice/say", { text, speaker, speed }),
   image: (name: string, data: string) =>
     call<{ path: string; name: string; width: number; height: number }>("/image", { name, data }),
   preview: (body: Build & { at: number; seconds: number }) =>

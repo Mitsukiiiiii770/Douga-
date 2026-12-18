@@ -48,9 +48,28 @@ def cut(timeline: Timeline, start: float, seconds: float) -> Timeline:
         clips=clips,
         telops=[item for item in (_shift(x, begin, window) for x in timeline.telops) if item],
         overlays=[item for item in (_shift(x, begin, window) for x in timeline.overlays) if item],
+        audio=[item for item in (_shift_audio(x, begin, window) for x in timeline.audio) if item],
         width=timeline.width,
         height=timeline.height,
         fps=timeline.fps,
+    )
+
+
+def _shift_audio(item, begin: float, window: float):
+    """音は「置く位置」と「長さ」で持つので、時刻の数え方が違う。"""
+    length = item.seconds if item.seconds else window
+    head = max(item.at, begin)
+    tail = min(item.at + length, begin + window)
+    if tail <= head:
+        return None
+    skipped = head - item.at
+    return replace(
+        item,
+        at=head - begin,
+        start=item.start + skipped,
+        end=(item.start + skipped + (tail - head)) if item.seconds else 0.0,
+        # 入りの演出は、途中から切り出したら付けない。切り出した所で急に小さくなる
+        fade_in=item.fade_in if skipped <= 0 else 0.0,
     )
 
 
