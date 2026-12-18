@@ -56,7 +56,7 @@ export default function PreviewPanel({
             onChange={(e) => setSeconds(Number(e.target.value))} />
         </label>
         <button onClick={run} disabled={busy || !total}>
-          {busy ? "作っています…" : "この範囲を書き出す"}
+          {busy ? "作っています…" : "プレビューを作る"}
         </button>
       </div>
       <p className="muted">
