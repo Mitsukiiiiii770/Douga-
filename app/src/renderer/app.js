@@ -1124,9 +1124,8 @@ function createTab({ url = null, view = null, focus = true } = {}) {
     waiting: later || view ? target : null,
     // こちらで消した音か。利用者が自分で消した音は戻さない
     autoMuted: plan.muted,
-    // 裏にいる間は動画を動かさないタブか。小窓を覗く間と、表に出す間は放す
-    hold: plan.hold === true,
-    // いま押さえているか
+    // いま押さえているか。押さえるかどうかは設定を見て、そのつど決める。
+    // 作ったときに決めてしまうと、表で開いたタブが裏へ回っても止まらない
     holding: false
   };
   browseTabs.push(tab);
@@ -1281,8 +1280,10 @@ function keepShot(tab) {
  * 始まる。表に出しているタブと、小窓を覗いているタブは押さえない。
  */
 function holdMedia(tab) {
-  if (!tab || !tab.hold || !tab.ready || tab.waiting) return;
+  if (!tab || !tab.ready || tab.waiting) return;
   if (tab === activeTab || tab === peekTab) return;
+  // 設定はそのつど見る。作ったときの決め方に縛られない
+  if (api.browse.tabPlan(browseState.tabMode, false).hold !== true) return;
   run(tab, api.browse.holdScript());
   tab.holding = true;
 }
@@ -1641,6 +1642,42 @@ async function initBrowse() {
     }
     renderBrowseStatus();
   }, 1000);
+}
+
+let noticeTimer = null;
+
+/** ブラウザの下の行に、少しの間だけ言葉を出す */
+function sayInBrowse(text) {
+  if (!text) return;
+  const status = $('browse-status');
+  status.textContent = text;
+  status.classList.remove('is-ready');
+  status.classList.add('is-warn');
+  if (noticeTimer) clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => {
+    noticeTimer = null;
+    renderBrowseStatus();
+  }, 4000);
+}
+
+/**
+ * いま見ている動画を浮かせる。もう浮いていれば戻す。
+ *
+ * 窓そのものは Chromium が作る。他のソフトの上に残るので、
+ * 別のことをしながら見られる。裏に回しても止めない。
+ */
+function popOut() {
+  const tab = activeTab;
+  if (!tab || !tab.ready) return;
+  // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
+  try {
+    tab.view
+      .executeJavaScript(api.browse.pipScript(), true)
+      .then((got) => sayInBrowse(api.browse.pipNotice(got)))
+      .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
+  } catch {
+    sayInBrowse(api.browse.pipNotice('ng:'));
+  }
 }
 
 function renderBrowseStatus() {
@@ -2007,6 +2044,7 @@ $('browse-star').addEventListener('click', async () => {
   if (panelMode === 'bookmarks') await renderBrowsePanel();
 });
 
+$('browse-pip').addEventListener('click', popOut);
 $('browse-marks').addEventListener('click', () => openBrowsePanel('bookmarks'));
 $('browse-hist').addEventListener('click', () => openBrowsePanel('history'));
 $('browse-panel-close').addEventListener('click', closeBrowsePanel);
@@ -2596,6 +2634,7 @@ function runBrowseShortcut(action) {
   if (action === 'bookmark') return $('browse-star').click();
   if (action === 'history') return openBrowsePanel('history');
   if (action === 'bookmark-bar') return toggleBookmarkBar();
+  if (action === 'pip') return popOut();
   if (action === 'back') return view && view.canGoBack() && view.goBack();
   if (action === 'forward') return view && view.canGoForward() && view.goForward();
 
@@ -2617,6 +2656,8 @@ function runBrowseShortcut(action) {
 /** 右クリックの品書きから来る。中身は画面側が知っているものだけ */
 api.browse.onMenu(({ action, value }) => {
   if (action === 'capture') return captureCurrentTab();
+  // 右クリックから浮かせた結果。うまくいったときは何も言わない
+  if (action === 'pip-done') return sayInBrowse(api.browse.pipNotice(value));
   if (action === 'bookmark') return $('browse-star').click();
   if (action === 'search' && value) {
     showTab('browse');

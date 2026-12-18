@@ -37,6 +37,7 @@ const suites = [
   'background-tabs.test.js',
   'tab-preview.test.js',
   'page-summary.test.js',
+  'pip.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

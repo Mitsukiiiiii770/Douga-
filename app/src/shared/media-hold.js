@@ -24,6 +24,8 @@ const SETUP = `(() => {
       (event) => {
         const media = event.target;
         if (!hold.on || !media || typeof media.pause !== 'function') return;
+        // 浮かせて見ている動画は止めない。それが浮かせた目的なので
+        if (document.pictureInPictureElement === media) return;
         hold.ours.add(media);
         media.pause();
       },
@@ -42,6 +44,8 @@ const HOLD = `(() => {
   for (let i = 0; i < all.length; i++) {
     const media = all[i];
     if (media.paused) continue;
+    // 浮かせて見ている動画は止めない
+    if (document.pictureInPictureElement === media) continue;
     hold.ours.add(media);
     try { media.pause(); } catch (e) { /* 止められないものはそのまま */ }
   }

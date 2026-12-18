@@ -22,7 +22,10 @@ app.commandLine.appendSwitch('no-sandbox');
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    show: false,
+    // 見せないままだと、Chromium が動画を動かさない。
+    // 「止まっている」のがこちらの仕掛けのおかげなのか、ただ見せていない
+    // せいなのか分からなくなるので、本当に窓を出して確かめる
+    show: true,
     width: 1280,
     height: 860,
     webPreferences: {
@@ -49,6 +52,12 @@ app.whenReady().then(async () => {
 
   try {
     await win.loadFile(RENDERER);
+    // 読み込んでから改めて前に出す。見せないままだと動画が動かない
+    win.show();
+    win.focus();
+    // ブラウザの画面を出しておく。出していないと webview の大きさが 0 になり、
+    // 中の動画が動かない。何を確かめるにせよ、見ている状態から始める
+    await win.webContents.executeJavaScript("showTab('browse')").catch(() => {});
     await wait(2500);
     console.log('TABS ' + (await read()));
 

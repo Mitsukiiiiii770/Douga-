@@ -35,6 +35,7 @@ const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
 const adSkip = require('../shared/ad-skip');
 const contextMenu = require('../shared/context-menu');
+const pip = require('../shared/pip');
 const windowBounds = require('../shared/window-bounds');
 const danmaku = require('../shared/danmaku');
 const widgets = require('../shared/widgets');
@@ -259,6 +260,14 @@ function runMenuAction(contents, item, params) {
     case 'capture':
     case 'bookmark':
       send('browse:menu', { action: item.id });
+      break;
+    case 'pip':
+      // 右クリックした枠の中で動かす。埋め込みの動画も浮かせられるように。
+      // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
+      (params.frame || contents).executeJavaScript(pip.SCRIPT, true).then(
+        (got) => send('browse:menu', { action: 'pip-done', value: got }),
+        () => send('browse:menu', { action: 'pip-done', value: 'ng:' })
+      );
       break;
     case 'back':
       back.goBack();

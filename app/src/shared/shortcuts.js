@@ -36,6 +36,8 @@ function shortcutFor(input) {
   if (mod && shift && !alt && key === 'tab') return 'prev-tab';
   // ブックマークバーの出し入れ。主要なブラウザと同じ組み合わせにする
   if (mod && shift && !alt && key === 'b') return 'bookmark-bar';
+  // 動画を浮かせる（ピクチャインピクチャ）
+  if (mod && shift && !alt && key === 'p') return 'pip';
 
   if (alt && !mod) {
     if (key === 'arrowleft') return 'back';

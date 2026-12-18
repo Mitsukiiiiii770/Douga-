@@ -142,48 +142,58 @@ check('行き先が入る', card && card.place === 'example.net/two', card);
 check('中身の説明が入る', card && card.text && card.text.length > 10, card);
 check('説明の行が出る', card && card.textShown === true, card);
 
-/** 動画が 1 つ載っているだけのページ。裏で動いているかどうかを見るため */
+/**
+ * 動画が 1 つ載っているだけのページ。
+ *
+ * 言われた一度きりで諦めず、鳴らしにいき続ける。YouTube のような所は
+ * これと同じで、止めてもまた動き出そうとする。一度きりのページで試すと、
+ * こちらが止めたのか、そもそも始まっていないのか見分けられない。
+ */
 function videoPage() {
   const file = path.join(__dirname, '..', 'fixtures', 'tiny-video.mp4');
   const movie = `data:video/mp4;base64,${require('fs').readFileSync(file).toString('base64')}`;
   const html = [
     '<!doctype html><meta charset="utf-8"><title>動く絵</title>',
-    `<video id="v" src="${movie}" autoplay loop muted playsinline></video>`,
-    // 断られることもあるので、YouTube と同じように自分からも鳴らしにいく
+    `<video id="v" src="${movie}" loop muted playsinline></video>`,
     '<script>const v=document.getElementById("v");',
     'const go=()=>v.play().catch(()=>{});go();setInterval(go,300);</script>'
   ].join('');
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
-/** 裏のタブの動画の様子を読む文 */
-const WATCH =
-  "(async () => {" +
-  "  const tab = browseTabs[1];" +
-  "  let page = null;" +
-  "  try {" +
-  "    page = JSON.parse(await tab.view.executeJavaScript(" +
-  "      'JSON.stringify({paused: document.getElementById(\"v\").paused, time: document.getElementById(\"v\").currentTime})'));" +
-  "  } catch (e) { page = null; }" +
-  "  return JSON.stringify({ paused: page && page.paused, time: page && page.time," +
+/** そのタブの動画の様子を読む文 */
+const watch = (i) =>
+  '(async () => {' +
+  `  const tab = browseTabs[${i}];` +
+  '  let page = null;' +
+  '  try {' +
+  '    page = JSON.parse(await tab.view.executeJavaScript(' +
+  '      \'JSON.stringify({paused: document.getElementById("v").paused,' +
+  '        time: document.getElementById("v").currentTime,' +
+  '        floating: document.pictureInPictureElement === document.getElementById("v")})\'));' +
+  '  } catch (e) { page = null; }' +
+  '  return JSON.stringify({ paused: page && page.paused, time: page && page.time,' +
+  '    floating: page && page.floating,' +
   "    peek: tab.view.classList.contains('is-peek'), hidden: tab.view.hidden," +
   "    still: !document.getElementById('tab-card-shot').hidden," +
-  "    muted: tab.view.isAudioMuted() });" +
-  "})()";
+  '    muted: tab.view.isAudioMuted() });' +
+  '})()';
 
 group('裏のタブの動画');
 const paused = openCase({
   settings: { restoreTabs: true, maxBrowseTabs: 5 },
   session: { tabs: [{ url: 'https://example.com/one' }, { url: videoPage() }], activeIndex: 0 },
-  extra: WATCH,
+  extra: watch(1),
   steps: [
-    "showTab('browse');showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1])",
+    "showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1])",
     'hideTabCard()',
     'activateTab(browseTabs[1])',
   ],
 });
 const [peeking, closed, shown] = paused.step || [];
-check('裏にいる間は止まっている', paused.extra && paused.extra.paused === true, paused.extra);
+check('裏にいる間は止めておく', paused.extra && paused.extra.paused === true, paused.extra);
+// 鳴らしにいく隙に 1 コマだけ進むことはある。流れ続けていれば数秒進む
+check('裏にいる間はほとんど進まない', paused.extra && paused.extra.time < 0.5, paused.extra);
 check('裏にいる間は音も消す', paused.extra && paused.extra.muted === true, paused.extra);
 check('小窓を覗いたら動く', peeking && peeking.paused === false, peeking);
 check('覗いている間も音は消したまま', peeking && peeking.muted === true, peeking);
@@ -193,6 +203,22 @@ check('閉じたらまた止まる', closed && closed.paused === true, closed);
 check('閉じたら元の置き方に戻す', closed && closed.peek === false && closed.hidden === true, closed);
 check('表に出したら動く', shown && shown.paused === false, shown);
 check('表に出したら音も戻す', shown && shown.muted === false, shown);
+
+group('「音を消すだけ」を選んだとき');
+// 止める仕掛けが本当に効いているかは、切ったときに流れることでしか分からない
+const loud = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5, backgroundTabs: 'muted' },
+  session: { tabs: [{ url: 'https://example.com/one' }, { url: videoPage() }], activeIndex: 0 },
+  extra: watch(1),
+  steps: ['null'],
+});
+check('裏でも流れ続ける', loud.extra && loud.extra.paused === false, loud.extra);
+check(
+  '放っておくと進んでいく',
+  loud.extra && (loud.step[0] || {}).time > loud.extra.time,
+  [loud.extra, (loud.step || [])[0]],
+);
+check('音は消えている', loud.extra && loud.extra.muted === true, loud.extra);
 
 group('まだ読み込んでいないタブを、小窓で覗いたとき');
 const woke = openCase({
@@ -204,13 +230,51 @@ const woke = openCase({
     tabPreviewLoads: true,
   },
   session: { tabs: [{ url: 'https://example.com/one' }, { url: videoPage() }], activeIndex: 0 },
-  extra: WATCH,
-  steps: ["showTab('browse');showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1])"],
+  extra: watch(1),
+  steps: ["showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1])"],
 });
 const woken = (woke.step || [])[0];
 check('覗く前は読み込まない', woke.extra && woke.extra.paused === null, woke.extra);
 check('覗いたら読み込んで映す', woken && woken.peek === true, woken);
 check('そのときも音は消したまま', woken && woken.muted === true, woken);
+
+group('表で開いたタブを、裏へ回したとき');
+// 作られ方に関わらず、裏にいるタブは止める。設定をそのつど見ているか
+const sent = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: { tabs: [{ url: videoPage() }, { url: 'https://example.com/two' }], activeIndex: 0 },
+  extra: watch(0),
+  steps: ['activateTab(browseTabs[1])', 'null', 'activateTab(browseTabs[0])'],
+});
+const [behind, still, again] = sent.step || [];
+check('表にいる間は動く', sent.extra && sent.extra.paused === false, sent.extra);
+check('裏へ回したら止まる', behind && behind.paused === true, behind);
+check(
+  '裏にいる間はほとんど進まない',
+  behind && still && still.time - behind.time < 0.5,
+  [behind, still],
+);
+check('戻せばまた動く', again && again.paused === false, again);
+
+group('動画を浮かせたとき');
+const floated = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: { tabs: [{ url: videoPage() }, { url: 'https://example.com/two' }], activeIndex: 0 },
+  extra: watch(0),
+  steps: ["$('browse-pip').click()", 'activateTab(browseTabs[1])', 'null'],
+});
+const [floating, away, later] = floated.step || [];
+check('浮かせる前は浮いていない', floated.extra && floated.extra.floating === false, floated.extra);
+check('ボタンで浮く', floating && floating.floating === true, floating);
+check('浮かせたら動いたまま', floating && floating.paused === false, floating);
+check('裏へ回しても浮いたまま', away && away.floating === true, away);
+check(
+  '裏へ回しても止めない',
+  away && away.paused === false,
+  '浮かせたのに止まったら、浮かせた意味がない',
+);
+check('裏へ回しても進み続ける', away && later && later.time > away.time, [away, later]);
+check('裏へ回しても音は消さない', away && away.muted === false, away);
 
 group('ページが自分で絵を出しているとき');
 // og:image を出しているページ。一度も表に出していないタブでも絵が出るはず

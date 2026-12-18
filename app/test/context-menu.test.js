@@ -56,6 +56,12 @@ const has = (params, state, text) => labels(params, state).some((l) => l && l.in
   const page = { pageURL: 'https://a.example/' };
   check('取り込みが出る', has(page, { inBrowser: true }, 'この動画を取り込む'));
   check('ブックマークが出る', has(page, { inBrowser: true }, 'ブックマーク'));
+  check(
+    '浮かせるが出る',
+    has(page, { inBrowser: true }, '浮かせて見る'),
+    'サイトが右クリックを横取りしていても、ここからなら浮かせられる'
+  );
+  check('ブラウザの外では出さない', !has(page, {}, '浮かせて見る'));
   check('戻る・進む・再読み込みが出る',
     has(page, { inBrowser: true }, '戻る') &&
     has(page, { inBrowser: true }, '進む') &&

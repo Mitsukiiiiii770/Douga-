@@ -65,6 +65,8 @@ function build(rawParams, rawState) {
   if (state.inBrowser) {
     line();
     add({ id: 'capture', label: 'この動画を取り込む' });
+    // サイトが右クリックを横取りしていても、ここからなら浮かせられる
+    add({ id: 'pip', label: 'この動画を浮かせて見る（小窓）' });
     add({ id: 'bookmark', label: 'このページをブックマークに入れる' });
     add({ id: 'copy-page', label: 'ページの URL をコピー', value: params.pageURL });
 
