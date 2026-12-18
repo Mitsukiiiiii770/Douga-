@@ -14,6 +14,7 @@ from pathlib import Path
 from backend.core.errors import EditorError
 from backend.core.models import Clip, Timeline
 from backend.core.probe import MediaInfo, probe
+from backend.core import overlay as overlay_mod
 from backend.core.telop import build_ass
 from backend.core.tools import require
 
@@ -57,6 +58,11 @@ def build_args(
     silent = len(sources)
     args += ["-f", "lavfi", "-i", f"anullsrc=r={SAMPLE_RATE}:cl=stereo"]
 
+    # 重ねる画像。1 枚きりだと 1 コマで終わるので、続けて出す
+    overlay_at = silent + 1
+    for item in timeline.overlays:
+        args += overlay_mod.input_args(item, timeline.fps, timeline.seconds)
+
     steps: list[str] = []
     labels: list[str] = []
     for index, clip in enumerate(timeline.clips):
@@ -68,10 +74,16 @@ def build_args(
 
     steps.append(f"{''.join(labels)}concat=n={len(timeline.clips)}:v=1:a=1[v][a]")
 
-    # テロップはつないだ後に乗せる。切り抜きごとに乗せると、並べ替えたとたんにずれる
+    # 画像 → テロップの順に乗せる。テロップが下に隠れると読めない
     video_label = "[v]"
+    for index, item in enumerate(timeline.overlays):
+        nxt = f"[ov{index}]"
+        steps += overlay_mod.steps(item, index, overlay_at + index, video_label, nxt, timeline.width)
+        video_label = nxt
+
+    # テロップはつないだ後に乗せる。切り抜きごとに乗せると、並べ替えたとたんにずれる
     if telop_file:
-        steps.append(f"[v]ass={telop_file}[vt]")
+        steps.append(f"{video_label}ass={telop_file}[vt]")
         video_label = "[vt]"
 
     args += [
@@ -120,6 +132,9 @@ def render(timeline: Timeline, output: Path, *, on_progress=None) -> Path:
     import tempfile
 
     infos = {clip.source: probe(clip.source) for clip in timeline.clips}
+    for item in timeline.overlays:
+        if not Path(item.source).is_file():
+            raise EditorError(f"重ねる画像が見つかりません: {item.source}")
     for clip in timeline.clips:
         length = infos[clip.source].duration
         if length and clip.start >= length:

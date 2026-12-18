@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { api, type Build } from "../api";
+
+/**
+ * 見たい所の前後だけを、実物と同じ道のりで書き出して確かめる。
+ *
+ * 当たり付けはブラウザの描き方で、実物とは必ずどこか違う。
+ * 位置を数字で決める以上、合っているかは実物で見るしかない。
+ */
+export default function PreviewPanel({
+  build,
+  total,
+  onError,
+}: {
+  build: () => Build;
+  total: number;
+  onError: (message: string) => void;
+}) {
+  const [at, setAt] = useState(0);
+  const [seconds, setSeconds] = useState(4);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    onError("");
+    setBusy(true);
+    try {
+      const made = await api.preview({ ...build(), at, seconds });
+      // 同じ所を二度確かめても作り直されるよう、毎回違う URL にする
+      setUrl(`${made.url}?t=${Date.now()}`);
+    } catch (e) {
+      onError((e as Error).message);
+      setUrl("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel">
+      <div className="row">
+        <strong className="grow">確かめる</strong>
+        <label className="muted">
+          この位置から
+          <input type="number" step={0.5} min={0} max={Math.max(total, 0)} value={at}
+            onChange={(e) => setAt(Number(e.target.value))} />
+        </label>
+        <label className="muted">
+          秒ぶん
+          <input type="number" step={1} min={1} max={15} value={seconds}
+            onChange={(e) => setSeconds(Number(e.target.value))} />
+        </label>
+        <button onClick={run} disabled={busy || !total}>
+          {busy ? "作っています…" : "ここを確かめる"}
+        </button>
+      </div>
+      <p className="muted">
+        実物と同じ道のりで作ります。保存先には残りません。
+      </p>
+      {url && <video src={url} controls autoPlay />}
+    </section>
+  );
+}

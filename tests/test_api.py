@@ -117,3 +117,78 @@ def test_テロップの指定が通らなければ書き出さない(client, sa
     })
     assert answer.status_code == 400
     assert "文字が空" in answer.json()["detail"]
+
+
+def test_一部だけ確かめられる(client, samples):
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    made = client.post("/api/preview", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 4}],
+        "telops": [{"text": "ここ", "start": 1, "end": 3}],
+        "width": 1920, "height": 1080, "fps": 10,
+        "at": 1, "seconds": 2,
+    })
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert 1.5 < body["seconds"] < 2.5
+    got = client.get(body["url"])
+    assert got.status_code == 200 and got.headers["content-type"] == "video/mp4"
+    assert len(got.content) > 0
+
+
+def test_確かめる動画は保存先に置かない(client, samples, tmp_path):
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    client.post("/api/preview", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 2}],
+        "at": 0, "seconds": 1,
+    })
+    assert not list((tmp_path / "out").glob("*.mp4")) if (tmp_path / "out").is_dir() else True
+
+
+def test_範囲の外を確かめようとしたら理由を返す(client, samples):
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    answer = client.post("/api/preview", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 2}],
+        "at": 99, "seconds": 2,
+    })
+    assert answer.status_code == 400
+    assert "何もありません" in answer.json()["detail"]
+
+
+def test_無い確認用の動画は_404(client):
+    assert client.get("/api/preview/でたらめ").status_code == 404
+
+
+def _png_bytes(tmp_path) -> bytes:
+    import subprocess
+    made = tmp_path / "in.png"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi",
+                    "-i", "color=c=green:s=64x48", "-frames:v", "1", str(made)], check=True)
+    return made.read_bytes()
+
+
+def test_画像を受け取って重ねられる(client, samples, tmp_path):
+    import base64
+    data = base64.b64encode(_png_bytes(tmp_path)).decode("ascii")
+    got = client.post("/api/image", json={"name": "はんこ.png", "data": f"data:image/png;base64,{data}"})
+    assert got.status_code == 200, got.text
+    assert got.json()["width"] == 64
+
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    made = client.post("/api/preview", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 2}],
+        "overlays": [{"source": got.json()["path"], "start": 0, "end": 2}],
+        "at": 0, "seconds": 1,
+    })
+    assert made.status_code == 200, made.text
+
+
+def test_絵でないものは断る(client):
+    import base64
+    data = base64.b64encode("これは画像ではありません".encode("utf-8")).decode("ascii")
+    answer = client.post("/api/image", json={"name": "うそ.png", "data": data})
+    assert answer.status_code == 400
+    assert "読めませんでした" in answer.json()["detail"]
+
+
+def test_空の画像は断る(client):
+    assert client.post("/api/image", json={"name": "a.png", "data": ""}).status_code == 400

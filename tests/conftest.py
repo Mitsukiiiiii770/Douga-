@@ -22,6 +22,7 @@ def samples() -> dict[str, Path]:
         "sound": SAMPLES / "sound.mp4",
         "silent": SAMPLES / "silent.mp4",
         "portrait": SAMPLES / "portrait.mp4",
+        "stamp": SAMPLES / "stamp.png",
     }
     if not made["sound"].is_file():
         _make([
@@ -43,5 +44,11 @@ def samples() -> dict[str, Path]:
             "-f", "lavfi", "-i", "sine=frequency=880:duration=3",
             "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest",
             str(made["portrait"]),
+        ])
+    if not made["stamp"].is_file():
+        # 重ねる画像。透過を持つので、濃さの指定が効くかも見られる
+        _make([
+            "-f", "lavfi", "-i", "color=c=red@0.8:s=120x80,format=rgba",
+            "-frames:v", "1", str(made["stamp"]),
         ])
     return made

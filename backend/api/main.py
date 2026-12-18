@@ -17,8 +17,16 @@ ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 
 
 def create_app(output_dir: Path, *, on_saved=None, on_reveal=None) -> FastAPI:
+    import tempfile
+
     app = FastAPI(title="editor", docs_url=None, redoc_url=None)
     app.state.workspace = Workspace(output_dir=Path(output_dir))
+    # 確かめるための動画の置き場。保存先には混ぜない
+    app.state.preview_holder = tempfile.TemporaryDirectory(prefix="editor-preview-")
+    app.state.preview_dir = Path(app.state.preview_holder.name)
+    # 画面から受け取った画像の置き場。利用者のフォルダには足さない
+    app.state.image_holder = tempfile.TemporaryDirectory(prefix="editor-images-")
+    app.state.image_dir = Path(app.state.image_holder.name)
     app.state.on_saved = on_saved or (lambda path: None)
     app.state.on_reveal = on_reveal or (lambda path: None)
 

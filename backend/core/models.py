@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from backend.core.errors import BadTimeline
+from backend.core.overlay import ANCHORS, MAX_OVERLAYS, Overlay
 from backend.core.telop import ALIGNMENTS, MAX_TEXT, Telop
 
 # 1 本に並べられる切り抜きの数。多すぎると filter_complex が長くなりすぎる
@@ -41,6 +42,7 @@ class Timeline:
 
     clips: list[Clip] = field(default_factory=list)
     telops: list[Telop] = field(default_factory=list)
+    overlays: list[Overlay] = field(default_factory=list)
     width: int = 1280
     height: int = 720
     fps: int = 30
@@ -65,9 +67,14 @@ def timeline_from(data: dict) -> Timeline:
     if len(telops) > MAX_TELOPS:
         raise BadTimeline(f"テロップは {MAX_TELOPS} 個までです。")
 
+    overlays = [_overlay_from(raw, index) for index, raw in enumerate(data.get("overlays") or [])]
+    if len(overlays) > MAX_OVERLAYS:
+        raise BadTimeline(f"重ねる画像は {MAX_OVERLAYS} 枚までです。")
+
     return Timeline(
         clips=clips,
         telops=telops,
+        overlays=overlays,
         width=_even(_number(data.get("width"), 1280, 16, MAX_SIZE, "横幅")),
         height=_even(_number(data.get("height"), 720, 16, MAX_SIZE, "縦幅")),
         fps=int(_number(data.get("fps"), 30, 1, MAX_FPS, "1 秒あたりの枚数")),
@@ -124,6 +131,37 @@ def _telop_from(raw: dict, index: int) -> Telop:
         outline=_number(raw.get("outline"), 3.0, 0.0, 20.0, f"{where}の縁の太さ"),
         align=align,
         margin=int(_number(raw.get("margin"), 48, 0, MAX_SIZE, f"{where}の余白")),
+    )
+
+
+def _overlay_from(raw: dict, index: int) -> Overlay:
+    """重ねる画像 1 枚。
+
+    置き場所と大きさは、画面の幅と高さを 1 とした割合で持つ。画素で持つと、
+    書き出す大きさを変えたとたんに全部ずれる。
+    """
+    where = f"{index + 1} 枚目の画像"
+    if not isinstance(raw, dict) or not raw.get("source"):
+        raise BadTimeline(f"{where}が決まっていません。")
+
+    start = _number(raw.get("start"), 0.0, 0.0, None, f"{where}の開始位置")
+    end = _number(raw.get("end"), 0.0, 0.0, None, f"{where}の終了位置")
+    if end <= start:
+        raise BadTimeline(f"{where}の長さが 0 です。終了位置を開始位置より後ろにしてください。")
+
+    anchor = str(raw.get("anchor") or "middle")
+    if anchor not in ANCHORS:
+        raise BadTimeline(f"{where}の置き方の指定が正しくありません: {anchor}")
+
+    return Overlay(
+        source=Path(raw["source"]),
+        start=start,
+        end=end,
+        x=_number(raw.get("x"), 0.5, 0.0, 1.0, f"{where}の横の位置"),
+        y=_number(raw.get("y"), 0.5, 0.0, 1.0, f"{where}の縦の位置"),
+        width=_number(raw.get("width"), 0.3, 0.01, 1.0, f"{where}の大きさ"),
+        opacity=_number(raw.get("opacity"), 1.0, 0.0, 1.0, f"{where}の濃さ"),
+        anchor=anchor,
     )
 
 

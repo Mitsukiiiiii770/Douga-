@@ -77,3 +77,27 @@ select {
   border-radius: 6px;
 }
 input[type="color"] { width: 2.4em; height: 1.9em; padding: 1px; background: #22262f; border: 1px solid var(--border); border-radius: 5px; }
+
+/* 位置の当たり付け */
+.stage {
+  position: relative;
+  margin-top: 10px;
+  width: 100%;
+  max-height: 46vh;
+  background: #0b0d12 repeating-linear-gradient(45deg, #11141b 0 10px, #0b0d12 10px 20px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  container-type: size;
+}
+.stage-telop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  text-align: center;
+  white-space: pre-wrap;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.stage-image { position: absolute; }
+.thumb { width: 48px; height: 32px; object-fit: contain; background: #0b0d12; border-radius: 4px; }

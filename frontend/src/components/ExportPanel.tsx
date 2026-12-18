@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Clip, type Job, type Telop } from "../api";
+import { api, type Build, type Job } from "../api";
 
 const SIZES = [
   { label: "1280×720", width: 1280, height: 720 },
@@ -9,20 +9,22 @@ const SIZES = [
 
 /** 書き出し。進み具合は主処理に聞きに行く（押しっぱなしで待たせない）。 */
 export default function ExportPanel({
-  clips,
-  telops,
+  build,
+  size,
+  onSize,
+  canStart,
   job,
   onJob,
   onError,
 }: {
-  clips: Clip[];
-  telops: Telop[];
+  build: () => Build;
+  size: { width: number; height: number; fps: number };
+  onSize: (next: { width: number; height: number; fps: number }) => void;
+  canStart: boolean;
   job: Job | null;
   onJob: (job: Job | null) => void;
   onError: (message: string) => void;
 }) {
-  const [size, setSize] = useState(0);
-  const [fps, setFps] = useState(30);
   const [name, setName] = useState("編集した動画");
   const timer = useRef<number | null>(null);
 
@@ -34,10 +36,7 @@ export default function ExportPanel({
       return;
     }
     timer.current = setInterval(() => {
-      api
-        .state()
-        .then((state) => onJob(state.job))
-        .catch(() => {});
+      api.state().then((state) => onJob(state.job)).catch(() => {});
     }, 700) as unknown as number;
     return () => {
       if (timer.current) clearInterval(timer.current);
@@ -47,26 +46,25 @@ export default function ExportPanel({
   const start = async () => {
     onError("");
     try {
-      onJob(
-        await api.render({
-          clips: clips.map(({ sourceId, start, end, volume }) => ({ sourceId, start, end, volume })),
-          telops: telops.map(({ key, ...rest }) => rest),
-          width: SIZES[size].width,
-          height: SIZES[size].height,
-          fps,
-          name,
-        }),
-      );
+      onJob(await api.render({ ...build(), name }));
     } catch (e) {
       onError((e as Error).message);
     }
   };
 
+  const current = SIZES.findIndex((item) => item.width === size.width);
+
   return (
     <section className="panel">
       <div className="row">
         <strong className="grow">書き出し</strong>
-        <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+        <select
+          value={current < 0 ? 0 : current}
+          onChange={(e) => {
+            const picked = SIZES[Number(e.target.value)];
+            onSize({ ...size, width: picked.width, height: picked.height });
+          }}
+        >
           {SIZES.map((item, index) => (
             <option key={item.label} value={index}>
               {item.label}
@@ -75,10 +73,16 @@ export default function ExportPanel({
         </select>
         <label className="muted">
           fps
-          <input type="number" min={1} max={120} value={fps} onChange={(e) => setFps(Number(e.target.value))} />
+          <input
+            type="number"
+            min={1}
+            max={120}
+            value={size.fps}
+            onChange={(e) => onSize({ ...size, fps: Number(e.target.value) })}
+          />
         </label>
         <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="primary" onClick={start} disabled={!clips.length || running}>
+        <button className="primary" onClick={start} disabled={!canStart || running}>
           書き出す
         </button>
         {running && <button onClick={() => api.cancel()}>中止</button>}

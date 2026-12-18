@@ -4,12 +4,16 @@
 変換の決まりごとをここに書かない。
 """
 
+import base64
+import binascii
 import threading
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from backend.core.cut import MAX_SECONDS, cut
 from backend.core.errors import EditorError
 from backend.core.models import timeline_from
 from backend.core.probe import probe
@@ -88,6 +92,100 @@ def start_render(request: Request, body: dict) -> dict:
 
     threading.Thread(target=work_thread, daemon=True).start()
     return job.as_dict()
+
+
+# 画面から受け取る画像の大きさの上限。立ち絵やロゴなら十分足りる
+MAX_IMAGE_BYTES = 12 * 1024 * 1024
+
+
+@router.post("/image")
+def add_image(request: Request, body: dict) -> dict:
+    """重ねる画像を受け取る。
+
+    ブラウザからは、選んだファイルの置き場所が分からない（分からないように
+    なっている）。中身を送ってもらい、こちらで置き場所を決める。
+
+    置くのは作業用の場所。利用者のフォルダには何も足さない。
+    """
+    raw = str(body.get("data") or "")
+    name = str(body.get("name") or "画像")
+    payload = raw.split(",", 1)[1] if raw.startswith("data:") else raw
+    try:
+        content = base64.b64decode(payload, validate=True)
+    except (ValueError, binascii.Error) as e:
+        raise HTTPException(400, "画像を読み取れませんでした。") from e
+    if not content:
+        raise HTTPException(400, "画像が空です。")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(400, f"画像が大きすぎます（{MAX_IMAGE_BYTES // (1024 * 1024)}MB まで）。")
+
+    folder = request.app.state.image_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    suffix = Path(name).suffix.lower()
+    if suffix not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
+        suffix = ".png"
+    saved = folder / f"{uuid.uuid4().hex[:12]}{suffix}"
+    saved.write_bytes(content)
+
+    try:
+        # 本当に絵として読めるかを、重ねる前に確かめる。
+        # ここで弾かないと、書き出しの途中で ffmpeg が止まる
+        info = probe(saved)
+    except EditorError as e:
+        saved.unlink(missing_ok=True)
+        raise HTTPException(400, f"画像として読めませんでした: {name}") from e
+    return {"path": str(saved), "name": name, "width": info.width, "height": info.height}
+
+
+@router.post("/preview")
+def preview(request: Request, body: dict) -> dict:
+    """見たい所の前後だけを、実物と同じ道のりで書き出す。
+
+    画面に重ねた当たり付けは、書体も縁取りの付き方もブラウザのもので、
+    書き出した絵とは必ずどこか違う。位置を数字で決める以上、合っているかは
+    実物で見るしかない。全部を書き出すと長いので、短く切って出す。
+
+    書き出し（/render）とは別の場所に置く。確かめるたびに保存先が
+    増えるのでは、確かめる気がなくなる。
+    """
+    work = space(request)
+    try:
+        timeline = timeline_from(_with_paths(work, body))
+        piece = cut(timeline, float(body.get("at") or 0), float(body.get("seconds") or 4))
+    except (EditorError, TypeError, ValueError) as e:
+        raise HTTPException(400, str(e)) from e
+
+    # 確かめるためのものなので、小さく早く作る
+    piece.width = min(piece.width, 854)
+    piece.height = round(piece.height * piece.width / max(timeline.width, 1) / 2) * 2
+
+    folder = request.app.state.preview_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    token = uuid.uuid4().hex[:12]
+    made = folder / f"{token}.mp4"
+    try:
+        render(piece, made)
+    except EditorError as e:
+        raise HTTPException(400, str(e)) from e
+
+    # 前に作った分は消す。見比べるものではないので、溜める意味がない
+    for old in folder.glob("*.mp4"):
+        if old != made:
+            old.unlink(missing_ok=True)
+    return {"url": f"/api/preview/{token}", "seconds": piece.seconds}
+
+
+@router.get("/preview/{token}")
+def preview_file(request: Request, token: str) -> FileResponse:
+    made = request.app.state.preview_dir / f"{token}.mp4"
+    if not made.is_file():
+        raise HTTPException(404, "その確認用の動画はもうありません。")
+    return FileResponse(made, media_type="video/mp4")
+
+
+@router.get("/limits")
+def limits() -> dict:
+    return {"previewSeconds": MAX_SECONDS}
 
 
 @router.post("/cancel")

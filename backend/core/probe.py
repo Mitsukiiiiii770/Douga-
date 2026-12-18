@@ -41,11 +41,18 @@ def probe(path: Path) -> MediaInfo:
     if not video:
         raise EditorError(f"映像が入っていません: {path.name}")
 
+    width, height = int(video.get("width") or 0), int(video.get("height") or 0)
+    if width <= 0 or height <= 0:
+        # ffprobe は拡張子から形式を推測するので、中身が壊れていても
+        # 「映像はある（幅 0・高さ 0）」として成功を返すことがある。
+        # そのまま通すと、書き出しの途中で ffmpeg が止まる
+        raise EditorError(f"中身を読み取れませんでした: {path.name}")
+
     return MediaInfo(
         path=path,
         duration=_seconds(data.get("format", {}).get("duration"), video.get("duration")),
-        width=int(video.get("width") or 0),
-        height=int(video.get("height") or 0),
+        width=width,
+        height=height,
         fps=_fps(video.get("avg_frame_rate") or video.get("r_frame_rate")),
         has_audio=any(s.get("codec_type") == "audio" for s in streams),
     )

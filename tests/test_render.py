@@ -106,3 +106,12 @@ def test_長さを超える開始位置は断る(samples, tmp_path):
     with pytest.raises(Exception) as e:
         render(timeline, tmp_path / "out.mp4")
     assert "超えています" in str(e.value)
+
+
+def test_中身が壊れた画像は断る(tmp_path):
+    """ffprobe は拡張子から推測するので、中身が壊れていても成功を返すことがある。"""
+    broken = tmp_path / "こわれた.png"
+    broken.write_text("これは画像ではありません", encoding="utf-8")
+    with pytest.raises(Exception) as e:
+        probe(broken)
+    assert "読み取れませんでした" in str(e.value)

@@ -52,6 +52,21 @@ export const ALIGNS: { value: Align; label: string }[] = [
   { value: "bottom-right", label: "下 右" },
 ];
 
+/** 重ねる画像。置き場所と大きさは、画面を 1 とした割合で持つ */
+export interface Overlay {
+  key: string;
+  source: string;
+  name: string;
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  width: number;
+  opacity: number;
+  anchor: Align;
+  preview: string;
+}
+
 export interface Job {
   id: string;
   percent: number;
@@ -74,17 +89,25 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+/** 書き出しと確認で共通の中身 */
+export interface Build {
+  clips: Omit<Clip, "key" | "name">[];
+  telops: Omit<Telop, "key">[];
+  overlays: Omit<Overlay, "key" | "name" | "preview">[];
+  width: number;
+  height: number;
+  fps: number;
+}
+
 export const api = {
   state: () => call<{ outputDir: string; sources: Source[]; job: Job | null }>("/state"),
   open: (path: string) => call<Source>("/open", { path }),
-  render: (body: {
-    clips: Omit<Clip, "key" | "name">[];
-    telops: Omit<Telop, "key">[];
-    width: number;
-    height: number;
-    fps: number;
-    name: string;
-  }) => call<Job>("/render", body),
+  image: (name: string, data: string) =>
+    call<{ path: string; name: string; width: number; height: number }>("/image", { name, data }),
+  preview: (body: Build & { at: number; seconds: number }) =>
+    call<{ url: string; seconds: number }>("/preview", body),
+  render: (body: Build & { name: string }) => call<Job>("/render", body),
+
   cancel: () => call<{ canceled: boolean }>("/cancel", {}),
   reveal: (path: string) => call<{ ok: boolean }>("/reveal", { path }),
   sourceUrl: (id: string) => `/api/source/${id}`,
