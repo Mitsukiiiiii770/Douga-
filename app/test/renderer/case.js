@@ -59,6 +59,14 @@ app.whenReady().then(async () => {
       console.log('AFTER ' + (await read()));
     }
 
+    // 目で見て確かめたいときに、窓の絵を 1 枚残す
+    const shot = argOf('--shot=');
+    if (shot) {
+      const image = await win.webContents.capturePage();
+      require('fs').writeFileSync(shot, image.toPNG());
+      console.log('SHOT ' + shot);
+    }
+
     const extra = argOf('--extra=');
     if (extra) {
       const got = await win.webContents.executeJavaScript(extra).catch(() => 'null');

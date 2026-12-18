@@ -1161,6 +1161,9 @@ function wireTab(tab) {
     if (!event.isMainFrame) return;
     tab.url = event.url;
     tab.candidates = [];
+    // 別の場所へ行ったら、控えの絵も聞いた中身も古い
+    tab.shot = '';
+    tab.summary = null;
     // Google などは埋め込みブラウザからのログインを拒否する。
     // 何も出ないとアプリの不具合に見えるので、理由をその場で伝える
     tab.loginBlock = api.browse.loginBlock(event.url);
@@ -1257,13 +1260,43 @@ function keepShot(tab) {
   }
 }
 
+/**
+ * ページ自身に、何が載っているかを聞く。
+ *
+ * 一度も表に出していないタブには控えの絵が無い。隠れている間は描かれて
+ * いないので、撮ることもできない。代わりに、ページが外向けに出している
+ * 絵と説明をもらう。サイトごとの決め事は持たず、出していなければ
+ * 何も出さないだけ。
+ */
+function askSummary(tab, done) {
+  if (!tab || !tab.view || !tab.ready || tab.waiting || tab.asking) return;
+  tab.asking = true;
+  const at = tab.url;
+  const give = (raw) => {
+    tab.asking = false;
+    // 聞いている間に別の場所へ行っていたら、その答えは古い
+    if (tab.url !== at) return;
+    tab.summary = api.browse.cleanSummary(raw);
+    if (done) done();
+  };
+  try {
+    tab.view.executeJavaScript(api.browse.summaryScript()).then(give).catch(() => give(null));
+  } catch {
+    // まだ受け付けない。題と行き先だけ出す
+    tab.asking = false;
+  }
+}
+
 /* ---------------- タブの小窓 ---------------- */
 
 let cardTimer = null;
+// いま小窓に出しているタブ。遅れて届いた答えを取り違えないように
+let cardTab = null;
 
 function hideTabCard() {
   if (cardTimer) clearTimeout(cardTimer);
   cardTimer = null;
+  cardTab = null;
   $('tab-card').hidden = true;
 }
 
@@ -1281,13 +1314,21 @@ function showTabCard(tab, element) {
   if (!browseState.tabPreview || !browseTabs.includes(tab)) return;
   const card = api.browse.previewCard(tab, { loadWhileLooking: browseState.tabPreviewLoads });
 
+  cardTab = tab;
   $('tab-card-title').textContent = card.title;
   $('tab-card-place').textContent = card.place;
+  $('tab-card-text').textContent = card.text;
+  $('tab-card-text').hidden = !card.text;
   $('tab-card-note').textContent = card.note;
   $('tab-card-note').hidden = !card.note;
   const shot = $('tab-card-shot');
   shot.hidden = !card.shot;
-  if (card.shot) shot.src = card.shot;
+  shot.classList.toggle('from-page', card.shotFromPage);
+  // 読めない絵を渡されたときに、前のタブの絵が残らないようにする
+  shot.onerror = () => {
+    shot.hidden = true;
+  };
+  shot.src = card.shot || '';
 
   const box = $('tab-card');
   box.hidden = false;
@@ -1297,12 +1338,19 @@ function showTabCard(tab, element) {
   box.style.left = `${Math.max(8, Math.min(at.left, room))}px`;
   box.style.top = `${at.bottom + 4}px`;
 
+  // 控えの絵が無いときは、ページに中身を聞いて、返事が来たら出し直す
+  if (card.ask) {
+    askSummary(tab, () => {
+      if (!$('tab-card').hidden && cardTab === tab) showTabCard(tab, element);
+    });
+  }
+
   // 見ている間に読み込む設定なら、ここで読み込む
   if (card.load) {
     goWaiting(tab, true);
     // 読み込めたら題が変わる。少し待って出し直す
     setTimeout(() => {
-      if (!$('tab-card').hidden) showTabCard(tab, element);
+      if (!$('tab-card').hidden && cardTab === tab) showTabCard(tab, element);
     }, 1200);
   }
 }

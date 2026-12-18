@@ -121,18 +121,45 @@ const hover = openCase({
   },
   then:
     "planTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);" +
-    "showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);" +
-    "window.__card = { " +
+    "showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);",
+  // 中身はページに聞きに行くので、答えが返って出し直されるまで待つ（--then の後の待ち）
+  extra:
+    "JSON.stringify({" +
     "  hidden: document.getElementById('tab-card').hidden," +
     "  title: document.getElementById('tab-card-title').textContent," +
     "  place: document.getElementById('tab-card-place').textContent," +
-    "  shown: !document.getElementById('tab-card-shot').hidden };",
-  extra: 'JSON.stringify(window.__card || null)',
+    "  text: document.getElementById('tab-card-text').textContent," +
+    "  textShown: !document.getElementById('tab-card-text').hidden," +
+    "  shown: !document.getElementById('tab-card-shot').hidden })",
 });
 const card = hover.extra;
 check('小窓が出る', card && card.hidden === false, card);
 check('題が入る', card && card.title && card.title !== '新しいタブ', card);
 check('行き先が入る', card && card.place === 'example.net/two', card);
+check('中身の説明が入る', card && card.text && card.text.length > 10, card);
+check('説明の行が出る', card && card.textShown === true, card);
+
+group('ページが自分で絵を出しているとき');
+// og:image を出しているページ。一度も表に出していないタブでも絵が出るはず
+const POSTER =
+  'data:text/html;charset=utf-8,%3C%21doctype%20html%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cmeta%20property%3D%22og%3Aimage%22%20content%3D%22https%3A//i.example/thumb.jpg%22%3E%3Cmeta%20property%3D%22og%3Adescription%22%20content%3D%22%E3%81%93%E3%81%AE%E3%83%9A%E3%83%BC%E3%82%B8%E3%81%AE%E8%AA%AC%E6%98%8E%22%3E%3Ctitle%3E%E8%A9%A6%E3%81%97%E3%81%AE%E3%83%9A%E3%83%BC%E3%82%B8%3C/title%3E%3Cp%3E%E6%9C%AC%E6%96%87';
+const told = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: { tabs: [{ url: 'https://example.com/one' }, { url: POSTER }], activeIndex: 0 },
+  then:
+    "planTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);" +
+    "showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);",
+  extra:
+    "JSON.stringify({" +
+    "  src: document.getElementById('tab-card-shot').getAttribute('src')," +
+    "  text: document.getElementById('tab-card-text').textContent })",
+});
+check(
+  'ページの絵を小窓に出す',
+  told.extra && told.extra.src === 'https://i.example/thumb.jpg',
+  told.extra,
+);
+check('ページの説明を出す', told.extra && told.extra.text === 'このページの説明', told.extra);
 
 group('ホームの札を押したとき');
 const tile = openCase({

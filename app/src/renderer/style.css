@@ -1191,7 +1191,7 @@ input[type="number"] {
 .tab-card {
   position: fixed;
   z-index: 40;
-  width: 260px;
+  width: 300px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1202,6 +1202,11 @@ input[type="number"] {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
+/* ページが出している表紙は、切らずに全部入れる */
+.tab-card img.from-page {
+  object-fit: contain;
+  object-position: center;
+}
 .tab-card img {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -1211,10 +1216,29 @@ input[type="number"] {
   border-radius: 5px;
   margin-bottom: 3px;
 }
-.tab-card strong,
-.tab-card span {
+/* 題は切らない。2 行まで折り返す */
+.tab-card strong {
+  overflow: hidden;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.tab-card span { font-size: 11px; }
+/* 行き先と但し書きは 1 行。長ければ末尾を省く */
+.tab-card .tab-card-place {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tab-card span { font-size: 11px; }
+/* 説明が無いときは行ごと出さない（display を上書きしているので書き足す） */
+.tab-card .tab-card-text[hidden] { display: none; }
+/* ページの説明は 3 行まで */
+.tab-card .tab-card-text {
+  overflow: hidden;
+  line-height: 1.4;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}

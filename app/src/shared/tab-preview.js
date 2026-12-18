@@ -14,10 +14,12 @@
 const DELAY_MS = 450;
 
 /** 小窓の横幅（画素） */
-const WIDTH = 260;
+const WIDTH = 300;
 
 /** 行き先は長い。見える範囲に切る */
 const MAX_URL = 60;
+
+const summary = require('./page-summary');
 
 function shorten(url) {
   const text = String(url || '');
@@ -40,21 +42,34 @@ function place(url) {
 /**
  * 小窓に出す中身を決める。
  *
- * @param {{title?: string, url?: string, shot?: string, waiting?: string}} tab
+ * 絵は 2 通りある。一度表に出したタブは、そのとき見えていたものを控えてある。
+ * 一度も出していないタブは控えが無いので、ページ自身が出している絵を借りる。
+ *
+ * @param {{title?: string, url?: string, shot?: string, waiting?: string,
+ *          ready?: boolean, summary?: {image?: string, text?: string}}} tab
  * @param {{loadWhileLooking?: boolean}} options
- * @returns {{title: string, place: string, shot: string, note: string, load: boolean}}
+ * @returns {{title: string, place: string, shot: string, shotFromPage: boolean,
+ *            text: string, note: string, load: boolean, ask: boolean}}
  */
 function cardFor(tab, options = {}) {
   const info = tab || {};
   const url = info.waiting || info.url || '';
   const waiting = !!info.waiting;
   const load = waiting && options.loadWhileLooking === true;
+  const shot = waiting ? '' : String(info.shot || '');
+  const told = (!waiting && info.summary) || null;
   return {
     title: String(info.title || '').trim() || place(url) || '新しいタブ',
     place: place(url),
-    shot: waiting ? '' : String(info.shot || ''),
+    shot: shot || String((told && told.image) || ''),
+    // 控えの絵は「そのとき見えていたもの」なので上を切らずに敷き詰める。
+    // ページが出している絵は表紙なので、切らずに全部入れる
+    shotFromPage: !shot && !!(told && told.image),
+    text: summary.shortText(told && told.text),
     note: waiting && !load ? 'まだ開いていません' : '',
-    load
+    load,
+    // 控えの絵が無く、まだ中身を聞いていないなら、聞きにいく値打ちがある
+    ask: !waiting && !shot && !told && info.ready === true
   };
 }
 

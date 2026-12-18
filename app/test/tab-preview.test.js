@@ -47,6 +47,37 @@ const preview = require('../src/shared/tab-preview');
   check('www は落とす', preview.place('https://www.example.com/x') === 'example.com/x');
   check('読めない行き先でも落ちない', preview.place('これは URL ではない') === 'これは URL ではない');
 
+  group('ページ自身に中身を聞いたとき');
+  const told = preview.cardFor({
+    title: '動画の題',
+    url: 'https://www.youtube.com/watch?v=abc',
+    ready: true,
+    summary: { image: 'https://i.ytimg.com/vi/abc/hq.jpg', text: '  これは  説明です  ' }
+  });
+  check('ページの絵を出す', told.shot === 'https://i.ytimg.com/vi/abc/hq.jpg', told.shot);
+  check('説明を出す', told.text === 'これは 説明です', told.text);
+  check('もう聞きにいかない', told.ask === false);
+
+  const blank = preview.cardFor({ title: 'あ', url: 'https://a.example/', ready: true });
+  check('控えが無ければ聞きにいく', blank.ask === true);
+  check('聞く前は説明を出さない', blank.text === '');
+  const shot = preview.cardFor({ url: 'https://a.example/', ready: true, shot: 'data:image/png;base64,x' });
+  check('控えの絵があれば聞かない', shot.ask === false);
+  check('準備前のタブには聞かない', preview.cardFor({ url: 'https://a.example/' }).ask === false);
+  check(
+    'まだ開いていないタブには聞かない',
+    preview.cardFor({ waiting: 'https://a.example/', ready: true }).ask === false
+  );
+  check(
+    '控えの絵の方を先に出す',
+    preview.cardFor({
+      url: 'https://a.example/',
+      ready: true,
+      shot: 'data:image/png;base64,x',
+      summary: { image: 'https://i.example/y.jpg' }
+    }).shot === 'data:image/png;base64,x'
+  );
+
   group('壊れた入力');
   check('null でも落ちない', preview.cardFor(null).title === '新しいタブ');
   check('設定が無くても落ちない', preview.cardFor({ waiting: 'https://a/' }).load === false);
