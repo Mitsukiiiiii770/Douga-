@@ -87,14 +87,17 @@ const appJs = fs.readFileSync(path.join(RENDERER, 'app.js'), 'utf8');
   );
   check(
     '作ってすぐ loadURL を呼ばない',
-    !/appendChild\(element\);\s*\n\s*(const tab|navigateBrowse)/.test(appJs) ||
-      /makeWebview\(partition, target\)/.test(appJs),
-    appJs.includes('makeWebview(partition, target)')
+    !/appendChild\(element\);\s*\n\s*navigateBrowse/.test(appJs),
+    'loadURL では間に合わない'
   );
+  // 「貼り付け済みの webview なら、いつ src を入れても移動できる」と
+  // 思っていたが、本物の Electron で動かすと違った。about:blank を
+  // 読み込んでいる最中に入れた行き先は黙って捨てられ、1 枚目だけ
+  // 白紙のまま残る。test/renderer がそれを捕まえた
   check(
-    '既にある 1 枚目は属性への代入で移動する',
-    /else if \(target\) element\.src = target/.test(appJs),
-    '貼り付け済みの webview は src への代入で移動できる'
+    'すぐには src を入れない',
+    !/else if \(target\) element\.src = target/.test(appJs),
+    '準備ができる前に入れても効かない'
   );
   check(
     'アドレス欄からの移動にも逃げ道がある',
@@ -107,13 +110,22 @@ const appJs = fs.readFileSync(path.join(RENDERER, 'app.js'), 'utf8');
     '中クリックで開いたタブも白紙になっていた'
   );
   check(
+    '貼り付け済みの webview にも、準備ができてから行き先を入れる',
+    /waiting: later \|\| view \? target : null/.test(appJs),
+    '準備前に src を入れると黙って捨てられ、1 枚目が白紙のまま残る'
+  );
+  check(
+    '準備ができたら待っていた行き先へ行く',
+    /tab\.ready = true;[\s\S]{0,120}goWaiting\(tab\)/.test(appJs)
+  );
+  check(
     '裏のタブは開かれるまで読み込まない',
     /const later = !focus[\s\S]{0,200}browseState\.loadTabsNow/.test(appJs),
     '見てもいないのに動画が鳴り出す'
   );
   check(
     '開いたときに初めて行く',
-    /if \(tab && tab\.waiting\)[\s\S]{0,160}tab\.view\.src = target/.test(appJs)
+    /function goWaiting\(tab\)[\s\S]{0,260}tab\.view\.src = target/.test(appJs)
   );
   check(
     '前回のタブも 2 枚目から裏',

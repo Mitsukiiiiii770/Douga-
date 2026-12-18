@@ -21,6 +21,12 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- Fixed the first browser tab being left blank. A webview that is still loading
+  about:blank silently drops a destination set on it, so the leftmost restored tab —
+  and sometimes the home page on a cold start — never navigated. Destinations are now
+  held until the view reports itself ready
+- Added a renderer test that drives the real Electron window, because the existing
+  checks only read the renderer source and cannot see a call made at the wrong moment
 - The window reopens at the size and position it was closed at, and remembers whether
   it was maximised. Saved bounds are clamped back onto a visible display, so unplugging
   a monitor can't leave the window somewhere unreachable

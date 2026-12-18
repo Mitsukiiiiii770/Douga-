@@ -1095,9 +1095,6 @@ function createTab({ url = null, view = null, focus = true } = {}) {
 
   const element = view || makeWebview(partition, later ? null : target);
   if (!view) browseHost().appendChild(element);
-  // HTML に書かれている 1 枚目は既に貼り付いている。
-  // 属性への代入なら、準備ができていてもいなくても移動できる
-  else if (target) element.src = target;
 
   const tab = {
     view: element,
@@ -1106,12 +1103,18 @@ function createTab({ url = null, view = null, focus = true } = {}) {
     url: '',
     candidates: [],
     loginBlock: null,
-    // まだ行っていない行き先。開いたときにここへ行く
-    waiting: later ? target : null
+    // 読み込みの準備ができたか。できる前に行き先を入れても黙って捨てられる
+    ready: false,
+    // まだ行っていない行き先。準備ができて、表に出たときにここへ行く。
+    //
+    // HTML に書いてある 1 枚目は、about:blank を読み込んでいる最中に
+    // 渡されるので、その場で src を入れても効かない。前回のタブを
+    // 開き直したとき、1 枚目だけ白紙のままになっていた。
+    waiting: later || view ? target : null
   };
   browseTabs.push(tab);
   tab.url = target || '';
-  if (later) tab.title = labelFor(target);
+  if (tab.waiting) tab.title = labelFor(target);
   wireTab(tab);
   // 裏で開くときは、タブの列に増えるだけ。読んでいる画面は動かさない
   if (focus) activateTab(tab);
@@ -1139,6 +1142,9 @@ function wireTab(tab) {
     } catch {
       /* 取れなければ仕分けできないが、表示自体は動く */
     }
+    tab.ready = true;
+    // 準備ができるのを待っていた行き先があれば、ここで行く
+    if (tab === activeTab) goWaiting(tab);
   });
 
   view.addEventListener('did-start-navigation', (event) => {
@@ -1192,14 +1198,23 @@ function labelFor(url) {
   }
 }
 
+/**
+ * 待っていた行き先へ行く。
+ *
+ * 準備ができる前に src を入れても黙って捨てられるので、
+ * 準備ができるまでは行き先を持ったまま待つ。
+ */
+function goWaiting(tab) {
+  if (!tab || !tab.waiting || !tab.ready) return;
+  const target = tab.waiting;
+  tab.waiting = null;
+  tab.view.src = target;
+}
+
 function activateTab(tab) {
   activeTab = tab;
   // 開かれるまで待っていたタブは、ここで初めて読み込む
-  if (tab && tab.waiting) {
-    const target = tab.waiting;
-    tab.waiting = null;
-    tab.view.src = target;
-  }
+  goWaiting(tab);
   for (const other of browseTabs) other.view.hidden = other !== tab;
   renderTabs();
   syncUrlBar();

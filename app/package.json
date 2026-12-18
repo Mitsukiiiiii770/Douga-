@@ -9,7 +9,8 @@
     "icons": "node ../tools/generate-icons.js",
     "test": "node test/run.js",
     "lint": "eslint ..",
-    "test:integration": "node test/integration/run.js"
+    "test:integration": "node test/integration/run.js",
+    "test:renderer": "node test/renderer/run.js"
   },
   "author": "",
   "license": "MIT",
