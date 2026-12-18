@@ -644,6 +644,9 @@ function renderJob(job) {
     // 音声だけのものからは作れない
     if (!/\.(m4a|mp3|aac|opus|ogg|flac|wav)$/i.test(job.filePath)) {
       addButton('GIF にする', () => window.makeGif(job.filePath));
+      /* ===== 編集 ここから ===== */
+      addButton('編集', () => window.openInEditor(job.filePath));
+      /* ===== 編集 ここまで ===== */
     }
     // 高画質化は数時間かかることがある。効くかどうかを先に短く試せるように
     addButton('10秒お試し', (event) => runSample(job, event.currentTarget));

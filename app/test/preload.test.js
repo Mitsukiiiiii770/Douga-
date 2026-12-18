@@ -120,6 +120,8 @@ const api = exposedApi(preload);
    * 同じ扱いになり、片側だけ消しても気付けなくなる。ここで直に数える。
    */
   const TOOL_CALLS = ['status', 'check', 'install', 'start', 'stop', 'open'];
+  // 道具に動画を渡す入口。無いと、タブはあるのに何も開けない
+  const TOOL_ENTRY = { gif: 'makeGif', editor: 'openInEditor' };
   const TOOL_EVENTS = ['progress', 'stopped'];
   const tools = [...preload.matchAll(/^\s*(\w+): embedded\('(\w+)'\)/gm)].map((m) => m[2]);
   // 数は決め打ちにしない。道具は足すことも、外すこともある
@@ -146,6 +148,14 @@ const api = exposedApi(preload);
       tool
     );
     check(`${tool} タブが画面にある`, html.includes(`data-tab="${tool}"`), tool);
+    const entry = TOOL_ENTRY[tool];
+    if (entry) {
+      check(
+        `${tool} に動画を渡す入口が呼ばれている`,
+        renderer.includes(`window.${entry}(`),
+        'タブはあるのに何も開けない、という形で抜けやすい'
+      );
+    }
     for (const name of ['frame', 'setup', 'setup-text', 'action', 'notice', 'version',
                         'update', 'update-status', 'switch', 'source']) {
       if (!ids.has(`${tool}-${name}`)) {

@@ -22,6 +22,7 @@
 | `app/src/main/settings.js` | 印の区画を消す |
 | `app/src/preload/index.js` | 印の区画を消す |
 | `app/src/renderer/index.html` | 印の区画 5 か所を消す |
+| `app/src/renderer/app.js` | 印の区画を消す（キューの「編集」ボタン） |
 | `app/src/renderer/style.css` | 印の区画を消す |
 
 消したら `node app/test/run.js` と `npx eslint .` を通します。
