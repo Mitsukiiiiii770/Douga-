@@ -42,6 +42,14 @@ window.createEmbeddedTab = function createEmbeddedTab(cfg) {
   async function openTab() {
     const state = await cfg.api.status();
     if (state.running) {
+      // 取り込んだ版と、いま動いている版が違うことがある。
+      // 設定の「新しい版に切り替える」を押さないと古いまま動き続けるので、
+      // タブを開いたこの時点で入れ替える。直したはずの不具合が直って
+      // いないように見えるのを防ぐ
+      if (state.installed && state.installed !== state.running) {
+        await cfg.api.stop();
+        return openTab();
+      }
       if (frame.hidden) showFrame(state.url);
       return true;
     }
