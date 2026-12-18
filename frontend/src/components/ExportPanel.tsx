@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Clip, type Job } from "../api";
+import { api, type Clip, type Job, type Telop } from "../api";
 
 const SIZES = [
   { label: "1280×720", width: 1280, height: 720 },
@@ -10,11 +10,13 @@ const SIZES = [
 /** 書き出し。進み具合は主処理に聞きに行く（押しっぱなしで待たせない）。 */
 export default function ExportPanel({
   clips,
+  telops,
   job,
   onJob,
   onError,
 }: {
   clips: Clip[];
+  telops: Telop[];
   job: Job | null;
   onJob: (job: Job | null) => void;
   onError: (message: string) => void;
@@ -48,6 +50,7 @@ export default function ExportPanel({
       onJob(
         await api.render({
           clips: clips.map(({ sourceId, start, end, volume }) => ({ sourceId, start, end, volume })),
+          telops: telops.map(({ key, ...rest }) => rest),
           width: SIZES[size].width,
           height: SIZES[size].height,
           fps,

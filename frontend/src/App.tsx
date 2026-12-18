@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Clip, type Job, type Source } from "./api";
+import { api, type Clip, type Job, type Source, type Telop } from "./api";
 import Timeline from "./components/Timeline";
+import TelopPanel from "./components/TelopPanel";
 import ExportPanel from "./components/ExportPanel";
 
 /** 時刻を 0:03.5 の形に */
@@ -15,6 +16,7 @@ let nextKey = 1;
 export default function App() {
   const [source, setSource] = useState<Source | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [telops, setTelops] = useState<Telop[]>([]);
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
@@ -105,7 +107,12 @@ export default function App() {
       </section>
 
       <Timeline clips={clips} onChange={setClips} />
-      <ExportPanel clips={clips} job={job} onJob={setJob} onError={setError} />
+      <TelopPanel
+        telops={telops}
+        total={clips.reduce((sum, clip) => sum + (clip.end - clip.start), 0)}
+        onChange={setTelops}
+      />
+      <ExportPanel clips={clips} telops={telops} job={job} onJob={setJob} onError={setError} />
     </div>
   );
 }

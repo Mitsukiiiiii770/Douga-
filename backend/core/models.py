@@ -5,16 +5,20 @@ ffmpeg に渡してから落ちると、利用者には何が悪かったのか�
 ここを必ず通してから渡す。
 """
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from backend.core.errors import BadTimeline
+from backend.core.telop import ALIGNMENTS, MAX_TEXT, Telop
 
 # 1 本に並べられる切り抜きの数。多すぎると filter_complex が長くなりすぎる
 MAX_CLIPS = 200
 # 書き出しの大きさの上限
 MAX_SIZE = 7680
 MAX_FPS = 120
+# 1 本に載せられるテロップの数
+MAX_TELOPS = 300
 
 
 @dataclass
@@ -36,6 +40,7 @@ class Timeline:
     """並べた切り抜きと、書き出す形。"""
 
     clips: list[Clip] = field(default_factory=list)
+    telops: list[Telop] = field(default_factory=list)
     width: int = 1280
     height: int = 720
     fps: int = 30
@@ -56,8 +61,13 @@ def timeline_from(data: dict) -> Timeline:
     if len(clips) > MAX_CLIPS:
         raise BadTimeline(f"並べられるのは {MAX_CLIPS} 個までです。分けて書き出してください。")
 
+    telops = [_telop_from(raw, index) for index, raw in enumerate(data.get("telops") or [])]
+    if len(telops) > MAX_TELOPS:
+        raise BadTimeline(f"テロップは {MAX_TELOPS} 個までです。")
+
     return Timeline(
         clips=clips,
+        telops=telops,
         width=_even(_number(data.get("width"), 1280, 16, MAX_SIZE, "横幅")),
         height=_even(_number(data.get("height"), 720, 16, MAX_SIZE, "縦幅")),
         fps=int(_number(data.get("fps"), 30, 1, MAX_FPS, "1 秒あたりの枚数")),
@@ -78,6 +88,52 @@ def _clip_from(raw: dict, index: int) -> Clip:
         end=end,
         volume=_number(raw.get("volume"), 1.0, 0.0, 4.0, f"{where}の音量"),
     )
+
+
+def _telop_from(raw: dict, index: int) -> Telop:
+    """テロップ 1 件。
+
+    時刻はつないだ後の全体で数える。切り抜きごとに数えると、並べ替えた
+    とたんに全部ずれる。
+    """
+    where = f"{index + 1} 件目のテロップ"
+    if not isinstance(raw, dict):
+        raise BadTimeline(f"{where}が読み取れません。")
+    text = str(raw.get("text") or "").strip()
+    if not text:
+        raise BadTimeline(f"{where}の文字が空です。")
+    if len(text) > MAX_TEXT:
+        raise BadTimeline(f"{where}が長すぎます（{MAX_TEXT} 文字まで）。")
+
+    start = _number(raw.get("start"), 0.0, 0.0, None, f"{where}の開始位置")
+    end = _number(raw.get("end"), 0.0, 0.0, None, f"{where}の終了位置")
+    if end <= start:
+        raise BadTimeline(f"{where}の長さが 0 です。終了位置を開始位置より後ろにしてください。")
+
+    align = str(raw.get("align") or "bottom")
+    if align not in ALIGNMENTS:
+        raise BadTimeline(f"{where}の位置の指定が正しくありません: {align}")
+
+    return Telop(
+        text=text,
+        start=start,
+        end=end,
+        size=int(_number(raw.get("size"), 48, 8, 400, f"{where}の文字の大きさ")),
+        color=_color(raw.get("color"), "#ffffff", f"{where}の文字の色"),
+        outline_color=_color(raw.get("outlineColor"), "#000000", f"{where}の縁の色"),
+        outline=_number(raw.get("outline"), 3.0, 0.0, 20.0, f"{where}の縁の太さ"),
+        align=align,
+        margin=int(_number(raw.get("margin"), 48, 0, MAX_SIZE, f"{where}の余白")),
+    )
+
+
+def _color(value, fallback: str, label: str) -> str:
+    if value is None or value == "":
+        return fallback
+    text = str(value).strip()
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
+        raise BadTimeline(f"{label}は #rrggbb の形で指定してください。")
+    return text
 
 
 def _number(value, fallback: float, low: float, high: float | None, label: str) -> float:

@@ -14,6 +14,7 @@ from pathlib import Path
 from backend.core.errors import EditorError
 from backend.core.models import Clip, Timeline
 from backend.core.probe import MediaInfo, probe
+from backend.core.telop import build_ass
 from backend.core.tools import require
 
 # 音の形。切り抜きごとに揃えないと、つなぐ時点で止まる
@@ -21,19 +22,36 @@ SAMPLE_RATE = 48000
 CHANNELS = 2
 
 
-def build_args(timeline: Timeline, output: Path, infos: dict[Path, MediaInfo]) -> list[str]:
+# テロップを書き出す作業ファイルの名前。
+#
+# 場所ではなく名前だけを渡し、ffmpeg はこのファイルのあるフォルダで動かす。
+# filter の中に Windows のパスを書くと、ドライブ名の : と区切りの \ が
+# フィルタの区切り記号と取られ、逃がし方を間違えると黙って出なくなる。
+TELOP_FILE = "telop.ass"
+
+
+def build_args(
+    timeline: Timeline,
+    output: Path,
+    infos: dict[Path, MediaInfo],
+    *,
+    telop_file: str | None = None,
+) -> list[str]:
     """ffmpeg に渡す引数を作る。
 
     @param infos 元の動画ごとの調べた結果。音の有無で組み立てが変わる
+    @param telop_file テロップの ASS ファイルの名前（作業フォルダからの相対）
     """
     sources: list[Path] = []
     for clip in timeline.clips:
         if clip.source not in sources:
             sources.append(clip.source)
+    # 作業フォルダで動かすので、相対のままだと見失う
+    full = {source: source.resolve() for source in sources}
 
     args = ["-y", "-hide_banner", "-nostats"]
     for source in sources:
-        args += ["-i", str(source)]
+        args += ["-i", str(full[source])]
     # 音の無い切り抜きには、ここから無音を当てる。
     # 片方だけ音が無いまま concat に渡すと「ストリームの数が合わない」で止まる
     silent = len(sources)
@@ -50,9 +68,15 @@ def build_args(timeline: Timeline, output: Path, infos: dict[Path, MediaInfo]) -
 
     steps.append(f"{''.join(labels)}concat=n={len(timeline.clips)}:v=1:a=1[v][a]")
 
+    # テロップはつないだ後に乗せる。切り抜きごとに乗せると、並べ替えたとたんにずれる
+    video_label = "[v]"
+    if telop_file:
+        steps.append(f"[v]ass={telop_file}[vt]")
+        video_label = "[vt]"
+
     args += [
         "-filter_complex", ";".join(steps),
-        "-map", "[v]", "-map", "[a]",
+        "-map", video_label, "-map", "[a]",
         "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
         # 途中から再生できるようにする。渡す相手の環境を選ばない
@@ -93,6 +117,8 @@ def _audio_step(at: int, index: int, clip: Clip, has_audio: bool) -> str:
 
 def render(timeline: Timeline, output: Path, *, on_progress=None) -> Path:
     """実際に書き出す。"""
+    import tempfile
+
     infos = {clip.source: probe(clip.source) for clip in timeline.clips}
     for clip in timeline.clips:
         length = infos[clip.source].duration
@@ -102,22 +128,34 @@ def render(timeline: Timeline, output: Path, *, on_progress=None) -> Path:
                 f"動画の長さ（{length:g} 秒）を超えています。"
             )
 
-    output = Path(output)
+    # ffmpeg は作業フォルダで動かすので、場所は先に確かめておく
+    output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    args = build_args(timeline, output, infos)
-    _run_ffmpeg(args, timeline.seconds, on_progress)
+
+    with tempfile.TemporaryDirectory(prefix="editor-") as temp:
+        folder = Path(temp)
+        telop_file = None
+        if timeline.telops:
+            telop_file = TELOP_FILE
+            (folder / TELOP_FILE).write_text(
+                build_ass(timeline.telops, timeline.width, timeline.height),
+                encoding="utf-8",
+            )
+        args = build_args(timeline, output, infos, telop_file=telop_file)
+        _run_ffmpeg(args, timeline.seconds, on_progress, cwd=folder)
     if not output.is_file() or output.stat().st_size == 0:
         raise EditorError("書き出しに失敗しました。もう一度試してください。")
     return output
 
 
-def _run_ffmpeg(args: list[str], seconds: float, on_progress) -> None:
+def _run_ffmpeg(args: list[str], seconds: float, on_progress, *, cwd: Path | None = None) -> None:
     import subprocess
 
     process = subprocess.Popen(
         [str(require("ffmpeg")), *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        cwd=cwd,
     )
     tail: list[str] = []
     assert process.stdout is not None

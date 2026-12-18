@@ -56,3 +56,24 @@ ol.clips li:first-child { border-top: none; }
 .bar { height: 6px; background: #22262f; border-radius: 3px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--accent); }
 .error { color: #ff9b9b; white-space: pre-line; }
+
+ol.clips li.telop { flex-direction: column; align-items: stretch; gap: 6px; }
+ol.clips li.telop textarea {
+  width: 100%;
+  padding: 6px 8px;
+  color: inherit;
+  background: #22262f;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  resize: vertical;
+  font: inherit;
+}
+label.muted { display: inline-flex; align-items: center; gap: 4px; }
+select {
+  padding: 5px 8px;
+  color: inherit;
+  background: #22262f;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+input[type="color"] { width: 2.4em; height: 1.9em; padding: 1px; background: #22262f; border: 1px solid var(--border); border-radius: 5px; }

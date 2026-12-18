@@ -21,6 +21,37 @@ export interface Clip {
   volume: number;
 }
 
+/** 画面に出す文字。時刻は、つないだ後の全体で数える */
+export interface Telop {
+  key: string;
+  text: string;
+  start: number;
+  end: number;
+  size: number;
+  color: string;
+  outlineColor: string;
+  outline: number;
+  align: Align;
+  margin: number;
+}
+
+export type Align =
+  | "top-left" | "top" | "top-right"
+  | "middle-left" | "middle" | "middle-right"
+  | "bottom-left" | "bottom" | "bottom-right";
+
+export const ALIGNS: { value: Align; label: string }[] = [
+  { value: "top-left", label: "上 左" },
+  { value: "top", label: "上" },
+  { value: "top-right", label: "上 右" },
+  { value: "middle-left", label: "中 左" },
+  { value: "middle", label: "中央" },
+  { value: "middle-right", label: "中 右" },
+  { value: "bottom-left", label: "下 左" },
+  { value: "bottom", label: "下" },
+  { value: "bottom-right", label: "下 右" },
+];
+
 export interface Job {
   id: string;
   percent: number;
@@ -46,8 +77,14 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   state: () => call<{ outputDir: string; sources: Source[]; job: Job | null }>("/state"),
   open: (path: string) => call<Source>("/open", { path }),
-  render: (body: { clips: Omit<Clip, "key" | "name">[]; width: number; height: number; fps: number; name: string }) =>
-    call<Job>("/render", body),
+  render: (body: {
+    clips: Omit<Clip, "key" | "name">[];
+    telops: Omit<Telop, "key">[];
+    width: number;
+    height: number;
+    fps: number;
+    name: string;
+  }) => call<Job>("/render", body),
   cancel: () => call<{ canceled: boolean }>("/cancel", {}),
   reveal: (path: string) => call<{ ok: boolean }>("/reveal", { path }),
   sourceUrl: (id: string) => `/api/source/${id}`,

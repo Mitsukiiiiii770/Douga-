@@ -26,6 +26,14 @@ Dougaの「編集」タブの中で動く。処理はすべて自分のPC内で�
 
 - `backend/core` はFastAPIに依存させない。CLIとAPIは同じ関数を呼ぶ
 - 外部ツールの探索は `backend/core/tools.py` だけで行う。`--tools-dir` を先に見る
+- テロップはASS字幕にする。drawtextは文字そのものを引数に埋め込むため、`:` や `'` の
+  扱いが難しい。縁取り・影・位置・折り返しもASSならまとめて書ける
+- ASSのファイルは作業フォルダに置き、ffmpegをそのフォルダで動かして名前だけを渡す。
+  filterの中にWindowsのパスを書くと、ドライブ名の `:` と区切りの `\` がフィルタの
+  区切りと取られ、逃がし方を間違えると黙って出なくなる
+- テロップはつないだ後に乗せる。切り抜きごとに乗せると、並べ替えたとたんにずれる
+- ASSは書き方を間違えてもffmpegは成功を返す。字が出たことまで検証する（絵が変わるかで見る）
+- 本文の `{` `}` は書式の指定。逃がさないと、そこから先の文字が消える
 - 書き出しは「切り抜きごとに同じ形へ揃えてから、つなぐ」。揃えずにつなぐと、大きさ・縦横比・
   枚数の違うものが混ざった時点で止まるか、途中から絵が崩れる
 - 端は切らずに余白で揃える（`force_original_aspect_ratio=decrease` + `pad`）。勝手に切ると、
@@ -61,6 +69,7 @@ editor/
 │  │  ├─ tools.py         # 外部ツールの探索・実行
 │  │  ├─ probe.py         # 長さ・大きさ・音の有無（ffprobe）
 │  │  ├─ models.py        # 組み立ての型と入力チェック
+│  │  ├─ telop.py         # テロップ → ASS字幕
 │  │  └─ render.py        # 組み立て → ffmpegの引数 → mp4
 │  ├─ api/
 │  │  ├─ main.py          # FastAPI本体。frontend/dist も配信
@@ -71,7 +80,7 @@ editor/
 │  ├─ embed.py            # Dougaの中で動くときの入口
 │  ├─ version.py
 │  └─ setup/              # start.batが出す日本語の文
-├─ frontend/src/          # App.tsx, api.ts, components/（Timeline, ExportPanel）
+├─ frontend/src/          # App.tsx, api.ts, components/（Timeline, TelopPanel, ExportPanel）
 ├─ integration/           # 組み込みの約束
 ├─ scripts/release.py     # 配布物
 ├─ tests/
@@ -104,8 +113,10 @@ editor/
 - [ ] Dougaの中での通しの確認（Windows）と、最初のRelease
 
 ### フェーズ2 テロップ
-- [ ] ASS字幕で文字・縁取り・位置・表示時間（`-vf ass=`）
-- [ ] 画面での位置決めと、書き出しとの一致
+- [x] ASS字幕で文字・縁取り・色・位置・余白・表示時間
+- [x] 本物のffmpegで、出ている所と出ていない所の絵が変わることを検証
+- [x] 画面でのテロップの編集
+- [ ] 画面に重ねたプレビュー（フェーズ4で、書き出しと同じ絵を出す）
 
 ### フェーズ3 画像と立ち絵
 - [ ] `overlay` で画像を重ねる、表示区間

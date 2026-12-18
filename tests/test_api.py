@@ -91,3 +91,29 @@ def test_ほかのサイトからは断る(client, samples):
 
 def test_別のホスト名でも断る(client):
     assert client.get("/api/state", headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_テロップ付きで書き出せる(client, samples):
+    """画面から来た形のまま通るか。clips と違い、テロップは置き換えずにそのまま渡る。"""
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    client.post("/api/render", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 1}],
+        "telops": [{"text": "確認", "start": 0, "end": 1, "size": 32}],
+        "width": 320, "height": 180, "fps": 10, "name": "テロップ付き",
+    })
+    for _ in range(160):
+        job = client.get("/api/state").json()["job"]
+        if job["state"] != "running":
+            break
+        time.sleep(0.25)
+    assert job["state"] == "done", job
+
+
+def test_テロップの指定が通らなければ書き出さない(client, samples):
+    source = client.post("/api/open", json={"path": str(samples["sound"])}).json()
+    answer = client.post("/api/render", json={
+        "clips": [{"sourceId": source["id"], "start": 0, "end": 1}],
+        "telops": [{"text": "", "start": 0, "end": 1}],
+    })
+    assert answer.status_code == 400
+    assert "文字が空" in answer.json()["detail"]
