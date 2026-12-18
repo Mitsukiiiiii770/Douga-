@@ -24,6 +24,10 @@ editorは、Douga（Electronのアプリ）の「編集」タブの中で動く�
 4. `git tag editor-v0.1.1` → `git push origin editor-v0.1.1`
 
 4を行うと、GitHub Actionsが配布物を作って `editor-latest` に載せる。Dougaは次の確認でそれを見つける。
+
+手元から印を押せないときは、GitHubの画面から始められる。リポジトリの Actions →
+「editor release」→ Run workflow で、ブランチに `editor` を選ぶ。そのときは
+`backend/version.py` の版から印を作ってから進むので、3までは済ませておくこと。
 手元で作るだけなら `uv run python scripts/release.py`（`release/` にできる）。そのフォルダを、Dougaの設定
 「編集機能の取得元」に書けば、GitHubに載せる前に試せる。
 

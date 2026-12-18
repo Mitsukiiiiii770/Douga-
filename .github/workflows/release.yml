@@ -9,6 +9,10 @@ name: editor release
 on:
   push:
     tags: ['editor-v*']
+  # 手元から印を押せないときのために、GitHub の画面からも始められるようにする。
+  # そのときは backend/version.py の版から印を作ってから進むので、
+  # 「配布物には必ず同じ番号の印がある」という決まりは変わらない
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -33,7 +37,17 @@ jobs:
         run: |
           uv sync --frozen
           version=$(uv run python -c "from backend.version import VERSION; print(VERSION)" | tr -d '\r')
-          if [ "editor-v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            # 画面から始めたとき。版から印を作って押す。
+            # 同じ番号の印が既にあれば、作り直さずそのまま進む
+            tag="editor-v$version"
+            if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+              echo "印 $tag は既にあります"
+            else
+              git tag "$tag"
+              git push origin "$tag"
+            fi
+          elif [ "editor-v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::印 $GITHUB_REF_NAME と backend/version.py の $version が違います"
             exit 1
           fi
