@@ -34,6 +34,7 @@ const suites = [
   'adblock.test.js',
   'context-menu.test.js',
   'new-tab.test.js',
+  'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',
   'danmaku.test.js',

@@ -107,6 +107,20 @@ const appJs = fs.readFileSync(path.join(RENDERER, 'app.js'), 'utf8');
     '中クリックで開いたタブも白紙になっていた'
   );
   check(
+    '裏のタブは開かれるまで読み込まない',
+    /const later = !focus[\s\S]{0,200}browseState\.loadTabsNow/.test(appJs),
+    '見てもいないのに動画が鳴り出す'
+  );
+  check(
+    '開いたときに初めて行く',
+    /if \(tab && tab\.waiting\)[\s\S]{0,160}tab\.view\.src = target/.test(appJs)
+  );
+  check(
+    '前回のタブも 2 枚目から裏',
+    /previous\.tabs\.slice\(1[\s\S]{0,160}focus: false/.test(appJs),
+    '起動のたびに全部のページへ行かない'
+  );
+  check(
     '裏で開くときは画面を切り替えない',
     /if \(focus\) showTab\('browse'\)/.test(appJs),
     '読んでいる途中で勝手に画面が変わるのが、いちばん邪魔'

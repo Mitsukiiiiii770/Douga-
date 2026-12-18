@@ -6,6 +6,7 @@ const {
   app,
   BrowserWindow,
   Menu,
+  screen,
   clipboard,
   ipcMain,
   dialog,
@@ -34,6 +35,7 @@ const shortcuts = require('../shared/shortcuts');
 const adblock = require('../shared/adblock');
 const adSkip = require('../shared/ad-skip');
 const contextMenu = require('../shared/context-menu');
+const windowBounds = require('../shared/window-bounds');
 const danmaku = require('../shared/danmaku');
 const widgets = require('../shared/widgets');
 const home = require('./home');
@@ -52,13 +54,21 @@ let mainWindow = null;
 const probeControllers = new Map();
 
 function createWindow() {
+  // 前に閉じたときの形で開く。いま見えている画面に収め直してから使う
+  // （画面を外したあとなど、そのままだと掴めない所に出る）
+  const place = windowBounds.fit(
+    settings.get().windowBounds,
+    screen.getAllDisplays().map((display) => display.workArea)
+  );
+
   mainWindow = new BrowserWindow({
     // 用意ができるまで出さない。先に出すと白い画面が一瞬見える
     show: false,
-    width: 1080,
-    height: 760,
-    minWidth: 860,
-    minHeight: 560,
+    width: place.width,
+    height: place.height,
+    ...(place.x === undefined ? {} : { x: place.x, y: place.y }),
+    minWidth: windowBounds.MIN_WIDTH,
+    minHeight: windowBounds.MIN_HEIGHT,
     backgroundColor: '#14161c',
     title: 'Douga',
     // 開発中（npm start）でもタスクバーにアイコンを出す。
@@ -77,7 +87,35 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    if (place.maximized) mainWindow.maximize();
+    mainWindow.show();
+  });
+
+  // 形を覚える。動かすたびに書くと重いので、少し待ってからまとめて
+  let saveTimer = null;
+  const rememberBounds = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
+      // 最大化中は、戻したときの形のほうを覚える
+      settings.set({
+        windowBounds: { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() }
+      });
+    }, 500);
+  };
+  for (const when of ['resize', 'move', 'maximize', 'unmaximize']) {
+    mainWindow.on(when, rememberBounds);
+  }
+  // 閉じる瞬間は待てない。その場で書く
+  mainWindow.on('close', () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    if (mainWindow.isMinimized()) return;
+    settings.set({
+      windowBounds: { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() }
+    });
+  });
 
   // 外部リンクは既定のブラウザで開く
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

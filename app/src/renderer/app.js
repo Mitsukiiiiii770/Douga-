@@ -774,6 +774,7 @@ async function loadSettings() {
   $('restore-tabs').checked = s.restoreTabs === true;
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('focus-new-tab').checked = s.focusNewTab === true;
+  $('load-tabs-now').checked = s.loadTabsNow === true;
   $('history-remove-all').checked = s.historyRemoveAll === true;
   /* ===== GIF切り出し ここから ===== */
   $('gifclip-on').checked = s.gifClip !== false;
@@ -1036,7 +1037,8 @@ const browseState = {
   searchUrl: 'https://www.google.com/search?q=%s',
   showBookmarkBar: true,
   restoreTabs: false,
-  focusNewTab: false
+  focusNewTab: false,
+  loadTabsNow: false
 };
 
 /**
@@ -1085,7 +1087,13 @@ function createTab({ url = null, view = null, focus = true } = {}) {
   // 白紙から始めると何をすればよいか分かりにくいので、最初のページを決めておく
   const target = url === null ? browseState.homePage : url;
 
-  const element = view || makeWebview(partition, target);
+  // 裏で開くタブは、開かれるまで読み込まない。
+  //
+  // 読み込むと、見てもいないのに動画が鳴り出す。通信も CPU も使う。
+  // 置いておくだけにして、表に出たときに初めて行く。
+  const later = !focus && !view && !!target && !browseState.loadTabsNow;
+
+  const element = view || makeWebview(partition, later ? null : target);
   if (!view) browseHost().appendChild(element);
   // HTML に書かれている 1 枚目は既に貼り付いている。
   // 属性への代入なら、準備ができていてもいなくても移動できる
@@ -1097,10 +1105,13 @@ function createTab({ url = null, view = null, focus = true } = {}) {
     title: '新しいタブ',
     url: '',
     candidates: [],
-    loginBlock: null
+    loginBlock: null,
+    // まだ行っていない行き先。開いたときにここへ行く
+    waiting: later ? target : null
   };
   browseTabs.push(tab);
   tab.url = target || '';
+  if (later) tab.title = labelFor(target);
   wireTab(tab);
   // 裏で開くときは、タブの列に増えるだけ。読んでいる画面は動かさない
   if (focus) activateTab(tab);
@@ -1172,8 +1183,23 @@ function wireTab(tab) {
   });
 }
 
+/** 行き先から、タブに出す短い名前を作る */
+function labelFor(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') || url;
+  } catch {
+    return url;
+  }
+}
+
 function activateTab(tab) {
   activeTab = tab;
+  // 開かれるまで待っていたタブは、ここで初めて読み込む
+  if (tab && tab.waiting) {
+    const target = tab.waiting;
+    tab.waiting = null;
+    tab.view.src = target;
+  }
   for (const other of browseTabs) other.view.hidden = other !== tab;
   renderTabs();
   syncUrlBar();
@@ -1261,6 +1287,7 @@ async function initBrowse() {
     if (cfg.searchUrl) browseState.searchUrl = cfg.searchUrl;
     browseState.showBookmarkBar = cfg.showBookmarkBar !== false;
     browseState.focusNewTab = cfg.focusNewTab === true;
+    browseState.loadTabsNow = cfg.loadTabsNow === true;
     browseState.restoreTabs = cfg.restoreTabs === true;
   } catch {
     /* 既定のままでよい */
@@ -1278,8 +1305,10 @@ async function initBrowse() {
     // HTML に最初から貼ってある 1 枚を 1 つめのタブに充てる
     const firstTab = createTab({ view: first, url: previous.tabs[0].url });
     if (firstTab) firstTab.restore = previous.tabs[0];
+    // 2 枚目から先は裏。開かれるまで読み込まないので、起動のたびに
+    // 全部のページへ行くことにはならない
     for (const entry of previous.tabs.slice(1, browseState.maxTabs)) {
-      const made = createTab({ url: entry.url });
+      const made = createTab({ url: entry.url, focus: false });
       if (made) made.restore = entry;
     }
     const back = browseTabs[previous.activeIndex];
@@ -2931,6 +2960,11 @@ $('restore-tabs').addEventListener('change', async (event) => {
 $('focus-new-tab').addEventListener('change', async (event) => {
   browseState.focusNewTab = event.target.checked;
   await api.settings.set({ focusNewTab: event.target.checked });
+});
+
+$('load-tabs-now').addEventListener('change', async (event) => {
+  browseState.loadTabsNow = event.target.checked;
+  await api.settings.set({ loadTabsNow: event.target.checked });
 });
 
 $('show-bookmark-bar').addEventListener('change', async (event) => {

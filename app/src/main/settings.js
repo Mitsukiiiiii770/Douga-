@@ -90,12 +90,17 @@ const DEFAULTS = {
   // 更新前の状態を何世代残すか
   keepVersions: 3,
   // PC の起動時にアプリを開く
+  // 前に閉じたときの窓の形 {x, y, width, height, maximized}
+  windowBounds: null,
   openAtLogin: false,
   // アプリ内ブラウザで一度に開けるタブの数
   maxBrowseTabs: 5,
   // 新しいタブを開いたとき、すぐそちらを表示するか。
   // 既定は裏で開く（読んでいる途中で画面が変わるのは邪魔）
   focusNewTab: false,
+  // 裏で開いたタブも、すぐ読み込むか。
+  // 既定は開くまで読み込まない（見てもいないのに動画が鳴り出す）
+  loadTabsNow: false,
   // アプリ内ブラウザを開いたときに表示するページ
   browseHomePage: 'https://www.google.com',
   // アドレス欄に URL 以外を入れたときの検索先。%s が検索語に置き換わる

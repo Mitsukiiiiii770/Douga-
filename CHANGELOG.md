@@ -21,6 +21,12 @@ anything not yet tagged lives under Unreleased.
   and so on) and the fragment, so the option actually groups real-world URLs — matching
   on the exact string almost never fired. Duplicate-download detection uses the same
   rule
+- The window reopens at the size and position it was closed at, and remembers whether
+  it was maximised. Saved bounds are clamped back onto a visible display, so unplugging
+  a monitor can't leave the window somewhere unreachable
+- Background tabs don't load until they are opened. Opening a YouTube link in the
+  background used to start playing it; now the tab just sits in the strip until shown.
+  Restored tabs work the same way, so startup doesn't fetch every page at once
 - New tabs open in the background. Being yanked away mid-read is the most disruptive
   thing a browser can do; the tab just appears in the strip. A setting switches it back,
   and a middle/ctrl-click always stays in the background regardless
