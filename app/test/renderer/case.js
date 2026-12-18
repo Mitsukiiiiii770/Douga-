@@ -58,6 +58,12 @@ app.whenReady().then(async () => {
       await wait(2500);
       console.log('AFTER ' + (await read()));
     }
+
+    const extra = argOf('--extra=');
+    if (extra) {
+      const got = await win.webContents.executeJavaScript(extra).catch(() => 'null');
+      console.log('EXTRA ' + got);
+    }
   } catch (err) {
     console.log('ERROR ' + String((err && err.message) || err));
   }

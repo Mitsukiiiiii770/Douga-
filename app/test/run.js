@@ -35,6 +35,7 @@ const suites = [
   'context-menu.test.js',
   'new-tab.test.js',
   'background-tabs.test.js',
+  'tab-preview.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

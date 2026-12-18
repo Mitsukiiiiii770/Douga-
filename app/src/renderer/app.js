@@ -775,6 +775,8 @@ async function loadSettings() {
   $('show-bookmark-bar').checked = s.showBookmarkBar !== false;
   $('focus-new-tab').checked = s.focusNewTab === true;
   fillTabModes(api.browse.tabMode(s));
+  $('tab-preview').checked = s.tabPreview !== false;
+  $('tab-preview-loads').checked = s.tabPreviewLoads === true;
   $('history-remove-all').checked = s.historyRemoveAll === true;
   /* ===== GIF切り出し ここから ===== */
   $('gifclip-on').checked = s.gifClip !== false;
@@ -1038,7 +1040,9 @@ const browseState = {
   showBookmarkBar: true,
   restoreTabs: false,
   focusNewTab: false,
-  tabMode: 'muted'
+  tabMode: 'muted',
+  tabPreview: true,
+  tabPreviewLoads: false
 };
 
 /**
@@ -1210,10 +1214,17 @@ function labelFor(url) {
  * 準備ができる前に src を入れても黙って捨てられるので、
  * 準備ができるまでは行き先を持ったまま待つ。
  */
-function goWaiting(tab) {
+function goWaiting(tab, evenIfHidden = false) {
   if (!tab || !tab.waiting || !tab.ready) return;
+  if (!evenIfHidden && tab !== activeTab) return;
   const target = tab.waiting;
   tab.waiting = null;
+  // 裏のまま読み込むときは音を消す。小窓を覗いただけで鳴り出さないように。
+  // 表に出したときに戻すので、こちらで消した印も付ける
+  if (tab !== activeTab) {
+    tab.autoMuted = true;
+    setMuted(tab, true);
+  }
   tab.view.src = target;
 }
 
@@ -1226,7 +1237,79 @@ function setMuted(tab, muted) {
   }
 }
 
+/**
+ * いま見えているタブの絵を控える。
+ *
+ * 隠した後では撮れない（描かれていない）ので、隠す直前に撮る。
+ * 小窓にはこれを出す。一度も開いていないタブには絵が無い。
+ */
+function keepShot(tab) {
+  if (!tab || !tab.view || tab.waiting) return;
+  try {
+    tab.view
+      .capturePage()
+      .then((image) => {
+        if (image && !image.isEmpty()) tab.shot = image.resize({ width: 240 }).toDataURL();
+      })
+      .catch(() => {});
+  } catch {
+    /* 撮れなくても、題と行き先は出せる */
+  }
+}
+
+/* ---------------- タブの小窓 ---------------- */
+
+let cardTimer = null;
+
+function hideTabCard() {
+  if (cardTimer) clearTimeout(cardTimer);
+  cardTimer = null;
+  $('tab-card').hidden = true;
+}
+
+/** 標準を合わせてから少し待って出す。すっと通り過ぎただけでは出さない */
+function planTabCard(tab, element) {
+  if (!browseState.tabPreview || tab === activeTab) return;
+  if (cardTimer) clearTimeout(cardTimer);
+  cardTimer = setTimeout(() => {
+    cardTimer = null;
+    showTabCard(tab, element);
+  }, api.browse.previewDelay());
+}
+
+function showTabCard(tab, element) {
+  if (!browseState.tabPreview || !browseTabs.includes(tab)) return;
+  const card = api.browse.previewCard(tab, { loadWhileLooking: browseState.tabPreviewLoads });
+
+  $('tab-card-title').textContent = card.title;
+  $('tab-card-place').textContent = card.place;
+  $('tab-card-note').textContent = card.note;
+  $('tab-card-note').hidden = !card.note;
+  const shot = $('tab-card-shot');
+  shot.hidden = !card.shot;
+  if (card.shot) shot.src = card.shot;
+
+  const box = $('tab-card');
+  box.hidden = false;
+  // タブの真下に出す。画面の右から出ないように押し戻す
+  const at = element.getBoundingClientRect();
+  const room = document.documentElement.clientWidth - box.offsetWidth - 8;
+  box.style.left = `${Math.max(8, Math.min(at.left, room))}px`;
+  box.style.top = `${at.bottom + 4}px`;
+
+  // 見ている間に読み込む設定なら、ここで読み込む
+  if (card.load) {
+    goWaiting(tab, true);
+    // 読み込めたら題が変わる。少し待って出し直す
+    setTimeout(() => {
+      if (!$('tab-card').hidden) showTabCard(tab, element);
+    }, 1200);
+  }
+}
+
 function activateTab(tab) {
+  if (activeTab && activeTab !== tab) keepShot(activeTab);
+  hideTabCard();
   activeTab = tab;
   // 開かれるまで待っていたタブは、ここで初めて読み込む
   goWaiting(tab);
@@ -1279,6 +1362,9 @@ function renderTabs() {
     label.addEventListener('click', () => activateTab(tab));
     item.appendChild(label);
 
+    item.addEventListener('mouseenter', () => planTabCard(tab, item));
+    item.addEventListener('mouseleave', hideTabCard);
+
     const close = document.createElement('button');
     close.className = 'close';
     close.textContent = '×';
@@ -1323,6 +1409,8 @@ async function initBrowse() {
     browseState.showBookmarkBar = cfg.showBookmarkBar !== false;
     browseState.focusNewTab = cfg.focusNewTab === true;
     browseState.tabMode = api.browse.tabMode(cfg);
+    browseState.tabPreview = cfg.tabPreview !== false;
+    browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
     browseState.restoreTabs = cfg.restoreTabs === true;
   } catch {
     /* 既定のままでよい */
@@ -3010,6 +3098,17 @@ function fillTabModes(current) {
   }
   select.value = current;
 }
+
+$('tab-preview').addEventListener('change', async (event) => {
+  browseState.tabPreview = event.target.checked;
+  if (!event.target.checked) hideTabCard();
+  await api.settings.set({ tabPreview: event.target.checked });
+});
+
+$('tab-preview-loads').addEventListener('change', async (event) => {
+  browseState.tabPreviewLoads = event.target.checked;
+  await api.settings.set({ tabPreviewLoads: event.target.checked });
+});
 
 $('background-tabs').addEventListener('change', async (event) => {
   browseState.tabMode = event.target.value;

@@ -37,7 +37,7 @@ function check(name, condition, detail) {
 }
 
 /** 画面を 1 つ開いて、タブの様子を読む */
-function openCase({ settings, session, then }) {
+function openCase({ settings, session, then, extra }) {
   const args = [
     CASE,
     '--no-sandbox',
@@ -46,6 +46,7 @@ function openCase({ settings, session, then }) {
     `--session=${JSON.stringify(session)}`,
   ];
   if (then) args.push(`--then=${then}`);
+  if (extra) args.push(`--extra=${extra}`);
   const done = spawnSync(electron, args, { encoding: 'utf8', timeout: 90000 });
   const out = `${done.stdout || ''}`;
   const pick = (head) => {
@@ -56,7 +57,7 @@ function openCase({ settings, session, then }) {
       return null;
     }
   };
-  return { tabs: pick('TABS '), after: pick('AFTER '), out };
+  return { tabs: pick('TABS '), after: pick('AFTER '), extra: pick('EXTRA '), out };
 }
 
 group('前回のタブを開き直す');
@@ -110,6 +111,28 @@ check(
   (lazy.after || [])[1] && lazy.after[1].url === 'https://example.net/two',
   (lazy.after || [])[1],
 );
+
+group('タブに標準を合わせたときの小窓');
+const hover = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: {
+    tabs: [{ url: 'https://example.com/one' }, { url: 'https://example.net/two' }],
+    activeIndex: 0,
+  },
+  then:
+    "planTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);" +
+    "showTabCard(browseTabs[1], document.querySelectorAll('.browse-tab')[1]);" +
+    "window.__card = { " +
+    "  hidden: document.getElementById('tab-card').hidden," +
+    "  title: document.getElementById('tab-card-title').textContent," +
+    "  place: document.getElementById('tab-card-place').textContent," +
+    "  shown: !document.getElementById('tab-card-shot').hidden };",
+  extra: 'JSON.stringify(window.__card || null)',
+});
+const card = hover.extra;
+check('小窓が出る', card && card.hidden === false, card);
+check('題が入る', card && card.title && card.title !== '新しいタブ', card);
+check('行き先が入る', card && card.place === 'example.net/two', card);
 
 group('開き直さない設定のとき');
 const fresh = openCase({

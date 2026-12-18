@@ -30,6 +30,9 @@ anything not yet tagged lives under Unreleased.
 - The window reopens at the size and position it was closed at, and remembers whether
   it was maximised. Saved bounds are clamped back onto a visible display, so unplugging
   a monitor can't leave the window somewhere unreachable
+- Hover card on tabs: pointing at an inactive tab shows its title, location and a
+  thumbnail of the last time it was visible. Two settings cover the card itself and
+  whether a not-yet-loaded tab starts loading while the card is open
 - Background tabs load muted instead of not loading at all, so the strip shows real
   titles rather than just a hostname; the sound comes back when the tab is brought
   forward. Three modes are selectable (muted, don't load, load normally)

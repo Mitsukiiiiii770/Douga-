@@ -134,7 +134,7 @@ const appJs = fs.readFileSync(path.join(RENDERER, 'app.js'), 'utf8');
   );
   check(
     '開いたときに初めて行く',
-    /function goWaiting\(tab\)[\s\S]{0,260}tab\.view\.src = target/.test(appJs)
+    /function goWaiting\(tab[\s\S]{0,420}tab\.view\.src = target/.test(appJs)
   );
   check(
     '前回のタブも 2 枚目から裏',

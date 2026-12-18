@@ -220,6 +220,13 @@
           </div>
           <ul class="client-list" id="browse-panel-list"></ul>
         </div>
+        <!-- タブに標準を合わせたときに出す小窓 -->
+        <div class="tab-card" id="tab-card" hidden>
+          <img id="tab-card-shot" alt="" hidden />
+          <strong id="tab-card-title"></strong>
+          <span class="muted" id="tab-card-place"></span>
+          <span class="muted" id="tab-card-note"></span>
+        </div>
         <div class="browse-tabs" id="browse-tabs">
           <button id="browse-newtab" class="tab-add" title="新しいタブ">＋</button>
         </div>
@@ -406,6 +413,14 @@
           <label class="field">
             <span>裏で開いたタブ</span>
             <select id="background-tabs"></select>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="tab-preview" />
+            <span>タブに標準を合わせたら、小窓で中身を見せる</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="tab-preview-loads" />
+            <span>その小窓を見ている間に、まだ開いていないタブを読み込む</span>
           </label>
           <label class="check">
             <input type="checkbox" id="show-bookmark-bar" />

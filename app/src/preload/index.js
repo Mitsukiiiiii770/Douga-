@@ -6,6 +6,7 @@ const shortcutsShared = require('../shared/shortcuts');
 const searchShared = require('../shared/search');
 const newTabShared = require('../shared/new-tab');
 const backgroundTabs = require('../shared/background-tabs');
+const tabPreview = require('../shared/tab-preview');
 const widgetsShared = require('../shared/widgets');
 /* ===== GIF切り出し ここから ===== */
 const gifClipShared = require('../shared/gif-clip');
@@ -127,6 +128,9 @@ contextBridge.exposeInMainWorld('douga', {
     tabModes: () => backgroundTabs.MODES,
     tabMode: (settings) => backgroundTabs.modeFrom(settings),
     tabPlan: (mode, focus) => backgroundTabs.planFor(mode, focus),
+    // 標準を合わせたときの小窓
+    previewCard: (tab, options) => tabPreview.cardFor(tab, options),
+    previewDelay: () => tabPreview.DELAY_MS,
     onShortcut: listen('browse:shortcut'),
     onMenu: listen('browse:menu'),
     // 画面側にフォーカスがあるときは、こちらで判定する

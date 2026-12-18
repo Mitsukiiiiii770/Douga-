@@ -101,6 +101,10 @@ const DEFAULTS = {
   // 裏で開いたタブの扱い。muted / defer / full
   // 既定は「音を消して読み込む」（題は見たいが、鳴ってほしくはない）
   backgroundTabs: 'muted',
+  // タブに標準を合わせたとき、小窓を出すか
+  tabPreview: true,
+  // その小窓を見ている間に、まだ読み込んでいないタブを読み込むか
+  tabPreviewLoads: false,
   // アプリ内ブラウザを開いたときに表示するページ
   browseHomePage: 'https://www.google.com',
   // アドレス欄に URL 以外を入れたときの検索先。%s が検索語に置き換わる

@@ -1186,3 +1186,35 @@ input[type="number"] {
   flex-wrap: wrap;
 }
 /* ===== GIF切り出し ここまで ===== */
+
+/* タブに標準を合わせたときの小窓 */
+.tab-card {
+  position: fixed;
+  z-index: 40;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.tab-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: top center;
+  background: #000;
+  border-radius: 5px;
+  margin-bottom: 3px;
+}
+.tab-card strong,
+.tab-card span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-card span { font-size: 11px; }
