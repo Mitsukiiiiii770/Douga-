@@ -18,6 +18,9 @@ const { urlKey } = require('../shared/url-key');
 /** 覚えておく履歴の上限 */
 const MAX_HISTORY = 2000;
 
+/** ブックマークの名前の長さ。これより長いものは切る */
+const MAX_TITLE = 200;
+
 /** 書き出しをまとめる間隔。1 ページ見るたびに書くと重い */
 const SAVE_DELAY_MS = 1500;
 
@@ -327,6 +330,30 @@ function removeBookmark(url) {
 }
 
 /**
+ * 名前を付け替える。
+ *
+ * ページの題は長かったり、何のページか分からなかったりする。
+ * 自分の言葉で名前を付けられないと、増えたときに探せない。
+ *
+ * 並べ替えと同じく、位置ではなく URL で指す。
+ * 空にしたときは、元のページの題に戻す代わりに URL を使う。
+ *
+ * @param {{url: string, title: string}} info
+ * @returns {boolean} 付け替えられたか
+ */
+function renameBookmark({ url, title } = {}) {
+  const store = load();
+  const item = store.bookmarks.find((one) => one.url === url);
+  if (!item) return false;
+  const name = String(title == null ? '' : title).trim().slice(0, MAX_TITLE);
+  const next = name || url;
+  if (item.title === next) return false;
+  item.title = next;
+  saveNow();
+  return true;
+}
+
+/**
  * 並べ替える。
  *
  * 位置ではなく URL で指す。一覧を出してから動かすまでの間に中身が
@@ -375,6 +402,7 @@ module.exports = {
   isBookmarked,
   addBookmark,
   removeBookmark,
+  renameBookmark,
   moveBookmark,
   toggleBookmark,
   saveNow,

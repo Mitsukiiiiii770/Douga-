@@ -67,6 +67,10 @@ contextBridge.exposeInMainWorld('douga', {
     nearest: (rects, point, axis) => dropSpot.nearest(rects, point, axis),
     indexFor: (from, index, after) => dropSpot.indexFor(from, index, after)
   },
+  // 本体の窓そのものの出し入れ
+  window: {
+    toFront: (how) => ipcRenderer.invoke('window:toFront', how)
+  },
   bridge: {
     status: () => ipcRenderer.invoke('bridge:status'),
     unpair: (origin) => ipcRenderer.invoke('bridge:unpair', origin),
@@ -142,6 +146,7 @@ contextBridge.exposeInMainWorld('douga', {
     bookmarkToggle: (info) => ipcRenderer.invoke('browse:bookmarkToggle', info),
     bookmarkRemove: (url) => ipcRenderer.invoke('browse:bookmarkRemove', url),
     bookmarkMove: (info) => ipcRenderer.invoke('browse:bookmarkMove', info),
+    bookmarkRename: (info) => ipcRenderer.invoke('browse:bookmarkRename', info),
     isBookmarked: (url) => ipcRenderer.invoke('browse:isBookmarked', url),
     onOpenTab: listen('browse:open-tab'),
     // 新しいタブの開き方。判断は共通のものを使う
@@ -166,6 +171,8 @@ contextBridge.exposeInMainWorld('douga', {
     pipButtonModes: () => pip.BUTTON_MODES,
     pipButtons: (all) => pip.buttonsFrom(all),
     pipDoc: (seconds) => pip.docScript(seconds),
+    pipMark: () => pip.MARK,
+    pipBack: () => pip.BACK,
     pipSkip: (all) => pip.skipFrom(all),
     pipNotice: (result) => pip.noticeFor(result),
     holdScript: () => mediaHold.HOLD,

@@ -130,8 +130,10 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
       getAttribute: (name) => (name === 'aria-label' ? c.label || '' : null),
       title: ''
     }));
+    const heard = {};
     const doc = {
       pictureInPictureElement: null,
+      addEventListener: (name, fn) => { heard[name] = fn; },
       querySelectorAll: (sel) => {
         if (sel === 'video') return [vid];
         return made.filter((el) => el.sel === 'any');
@@ -147,10 +149,13 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
     };
     const win = {};
     const timer = (fn) => { timers.push(fn); return timers.length; };
-    const run = (code) => new Function('navigator', 'document', 'window', 'setInterval', `return ${code}`)(
-      nav, doc, win, timer
-    );
-    return { handlers, timers, vid, made, doc, nav, win, run };
+    const spoken = [];
+    const fakeConsole = { log: (text) => spoken.push(String(text)) };
+    const run = (code) =>
+      new Function('navigator', 'document', 'window', 'setInterval', 'console', `return ${code}`)(
+        nav, doc, win, timer, fakeConsole
+      );
+    return { handlers, timers, vid, made, doc, nav, win, run, heard, spoken };
   };
 
   const plain = fakePage({ controls: [] });
@@ -197,6 +202,13 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
     typeof plain.handlers.seekforward === 'function' && typeof plain.handlers.seekto === 'function'
   );
 
+  group('小窓を閉じたときの知らせ');
+  check('抜けたときの合図を付ける', typeof plain.heard.leavepictureinpicture === 'function');
+  plain.heard.leavepictureinpicture();
+  check('閉じたことを一行で伝える', plain.spoken.includes(pip.LEFT), plain.spoken);
+  check('合図は印で始まる', pip.LEFT.startsWith(pip.MARK) && pip.BACK.startsWith(pip.MARK));
+  check('戻ると閉じたは別の言葉', pip.BACK !== pip.LEFT);
+
   group('左右のボタンを、前後の動画に使うとき');
   const withNext = fakePage({ controls: [{ sel: pip.NEXT_HINTS[0] }] });
   withNext.run(pip.controlScript(10, 'track'));
@@ -241,6 +253,7 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
   check('シークバーを置く', docWin.includes("type = 'range'"));
   check('選んだ秒数が入る', docWin.includes('12'));
   check('映像は元の場所へ戻す', docWin.includes('pagehide') && docWin.includes('insertBefore'));
+  check('「タブに戻る」を置く', docWin.includes('タブに戻る') && docWin.includes(pip.BACK));
   check('文として組み立てられる', typeof new Function(docWin) === 'function');
 
   const live = fakePage({ video: { duration: Infinity, currentTime: 0 } });

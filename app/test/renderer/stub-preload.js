@@ -25,9 +25,21 @@ const BOOKMARKS = argOf('--probe-bookmarks=') || [];
 /** settings:set で主処理に渡ってきたもの。覚えたかどうかを見るため */
 const SAVED = {};
 
+/** 主処理に向けて呼んだ窓口の控え。呼んだかどうかを見るため */
+const CALLS = [];
+
 /** 聞かれた窓口ごとの答え。知らないものは null */
-function answerFor(channel) {
+function answerFor(channel, args) {
   const name = String(channel || '');
+  // 名前の付け替えは、その場で覚える。画面は読み直すので、
+  // 作り物の側でも本当に書き換わらないと、見ているものが古いまま
+  if (name === 'browse:bookmarkRename') {
+    const info = (args && args[0]) || {};
+    const item = BOOKMARKS.find((one) => one.url === info.url);
+    if (!item) return false;
+    item.title = String(info.title || '').trim() || info.url;
+    return true;
+  }
   if (name === 'settings:get' || name === 'settings:set') return SETTINGS;
   if (name === 'browse:lastSession') return SESSION;
   if (name === 'browse:partition') return 'persist:douga-browse';
@@ -63,7 +75,8 @@ const fake = {
   ipcRenderer: {
     invoke: async (channel, ...args) => {
       if (String(channel) === 'settings:set' && args[0]) Object.assign(SAVED, args[0]);
-      return answerFor(channel);
+      CALLS.push({ channel: String(channel), arg: args[0] === undefined ? null : args[0] });
+      return answerFor(channel, args);
     },
     on: () => {},
     send: () => {},
@@ -85,5 +98,7 @@ const { contextBridge } = require('electron');
 contextBridge.exposeInMainWorld('douga', exposed);
 // 検査用。覚えようとしたものを、そのまま見られるようにしておく
 contextBridge.exposeInMainWorld('dougaProbe', {
-  saved: () => JSON.parse(JSON.stringify(SAVED))
+  saved: () => JSON.parse(JSON.stringify(SAVED)),
+  calls: (channel) =>
+    JSON.parse(JSON.stringify(CALLS.filter((one) => !channel || one.channel === channel)))
 });

@@ -168,6 +168,39 @@ function freshStore() {
   check('数でない指定は動かさない', store.moveBookmark({ url: 'https://2.example/', toIndex: 'あ' }) === false);
   check('件数は変わらない', store.bookmarks().length === 3);
 
+  group('ブックマークの名前を付け替える');
+  const nameDir = freshStore();
+  store.addBookmark({ url: 'https://one.example/', title: '長くて分かりにくい題' });
+  check('付け替えられる', store.renameBookmark({ url: 'https://one.example/', title: '仕事' }) === true);
+  check('名前が変わる', store.bookmarks()[0].title === '仕事');
+  check('URL は変わらない', store.bookmarks()[0].url === 'https://one.example/');
+  check('同じ名前なら何もしない', store.renameBookmark({ url: 'https://one.example/', title: '仕事' }) === false);
+  check('前後の空きは落とす', (() => {
+    store.renameBookmark({ url: 'https://one.example/', title: '  あとで見る  ' });
+    return store.bookmarks()[0].title === 'あとで見る';
+  })());
+  check('空にしたら URL を名前にする', (() => {
+    store.renameBookmark({ url: 'https://one.example/', title: '   ' });
+    return store.bookmarks()[0].title === 'https://one.example/';
+  })());
+  check('長すぎる名前は切る', (() => {
+    store.renameBookmark({ url: 'https://one.example/', title: 'あ'.repeat(500) });
+    return store.bookmarks()[0].title.length === 200;
+  })());
+  check('無い URL は付け替えない', store.renameBookmark({ url: 'https://none.example/', title: '何か' }) === false);
+  check('何も渡されなくても落ちない', store.renameBookmark() === false);
+  check(
+    '付け替えても件数は変わらない',
+    store.bookmarks().length === 1,
+    '新しく作ってしまうと、同じページが二重に並ぶ'
+  );
+  check('付け替えた後も残っている', (() => {
+    store.renameBookmark({ url: 'https://one.example/', title: '仕事' });
+    // 同じ入れ物を開き直す。書き出していなければ元に戻っている
+    store.useFile(path.join(nameDir, 'browse-data.json'));
+    return store.bookmarks()[0].title === '仕事';
+  })(), '書き出していないと、次に開いたとき元に戻る');
+
   group('履歴を 1 件だけ消す');
   freshStore();
   store.addHistory({ url: 'https://a.example/x', title: '1 回目' });

@@ -1155,6 +1155,21 @@ function createTab({ url = null, view = null, focus = true } = {}) {
 function wireTab(tab) {
   const view = tab.view;
 
+  /*
+   * 浮かせた窓からの合図を拾う。
+   *
+   * 窓を閉じたとき、本体が最小になっていると行き場が無くなる。
+   * ページの中から画面へ直に話す道は無いので、印の付いた一行を
+   * console に出してもらい、ここでそれだけを拾う。
+   * できるのは窓を前に出すことだけなので、ページに持たせる力は小さい。
+   */
+  view.addEventListener('console-message', (event) => {
+    const said = String(event.message || '');
+    if (!said.startsWith(api.browse.pipMark())) return;
+    // 「タブに戻る」は必ず前に出す。閉じただけなら、最小のときだけ戻す
+    api.window.toFront({ always: said === api.browse.pipBack() });
+  });
+
   // 前回見ていた位置に戻す。1 回だけ、その URL のときだけ
   view.addEventListener('did-finish-load', () => {
     const back = tab.restore;
@@ -1875,6 +1890,18 @@ async function renderBrowsePanel() {
     });
     item.appendChild(box);
 
+    // ページの題は長かったり、何のページか分からなかったりする。
+    // 自分の言葉で付け直せないと、増えたときに探せない
+    if (panelMode === 'bookmarks') {
+      const rename = textNode('button', '名前', 'ghost entry-rename');
+      rename.title = '名前を付け替える';
+      rename.addEventListener('click', (event) => {
+        event.stopPropagation();
+        startRename(item, box, entry);
+      });
+      item.appendChild(rename);
+    }
+
     // 押し方を知らなくても開けるように、ボタンも出しておく
     const another = textNode('button', '別タブ', 'ghost entry-newtab');
     another.title = '新しいタブで開く';
@@ -1900,6 +1927,53 @@ async function renderBrowsePanel() {
 
     list.appendChild(item);
   });
+}
+
+/**
+ * ブックマークの名前を、その場で書き換える。
+ *
+ * 別の窓を出すほどのことではない。題の所をそのまま書ける欄にして、
+ * Enter で決める。Esc と、何も変えずに離れたときは元のまま。
+ */
+function startRename(item, box, entry) {
+  const title = box.querySelector('.entry-title');
+  if (!title || box.querySelector('.entry-rename-box')) return;
+
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.className = 'entry-rename-box';
+  field.value = entry.title || '';
+  field.maxLength = 200;
+  // 書いている間は、つまんで動かせないようにする。
+  // つまめると、文字を選ぼうとしただけで並びが変わってしまう
+  const couldDrag = item.draggable;
+  item.draggable = false;
+
+  let done = false;
+  const finish = async (keep) => {
+    if (done) return;
+    done = true;
+    item.draggable = couldDrag;
+    const name = field.value.trim();
+    field.replaceWith(title);
+    if (!keep || name === (entry.title || '')) return;
+    await api.browse.bookmarkRename({ url: entry.url, title: name });
+    await renderBrowsePanel();
+    await renderBookmarkBar();
+  };
+
+  field.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') finish(true);
+    else if (event.key === 'Escape') finish(false);
+  });
+  field.addEventListener('blur', () => finish(true));
+  // 欄そのものを押しても、ページが開かないようにする
+  field.addEventListener('click', (event) => event.stopPropagation());
+
+  title.replaceWith(field);
+  field.focus();
+  field.select();
 }
 
 /* ---------------- 並べ替え ---------------- */

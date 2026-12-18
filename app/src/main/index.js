@@ -591,6 +591,27 @@ ipcMain.handle('browse:bookmarks', () => browseStore.bookmarks());
 ipcMain.handle('browse:bookmarkToggle', (_event, info) => browseStore.toggleBookmark(info || {}));
 ipcMain.handle('browse:bookmarkRemove', (_event, url) => browseStore.removeBookmark(url));
 ipcMain.handle('browse:bookmarkMove', (_event, info) => browseStore.moveBookmark(info || {}));
+ipcMain.handle('browse:bookmarkRename', (_event, info) => browseStore.renameBookmark(info || {}));
+
+/**
+ * 本体の窓を前に出す。
+ *
+ * 浮かせた窓を見ている間、本体を最小にしていることがある。そのとき
+ * 小窓を閉じると行き場が無くなるので、元の大きさに戻して前に出す。
+ *
+ * always が false のときは、最小になっているときだけ動かす。
+ * ただ閉じただけで、見ていた別のソフトの前に割り込むことはしない。
+ */
+ipcMain.handle('window:toFront', (_event, how) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const always = !!(how && how.always);
+  const small = mainWindow.isMinimized();
+  if (!always && !small) return false;
+  if (small) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  return true;
+});
 ipcMain.handle('browse:isBookmarked', (_event, url) => browseStore.isBookmarked(url));
 
 /* ---------------- 検出ログ ---------------- */

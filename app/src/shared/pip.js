@@ -19,6 +19,17 @@
  */
 const OPEN_WAIT = 2500;
 
+/**
+ * ページから画面側へ知らせるときの合図。
+ *
+ * ページの中から画面へ直に話す道は無いので、console に印の付いた一行を
+ * 出し、画面側はそれだけを拾う。ページに窓口を開けるより狭くて済む
+ * （できるのは、窓を前に出すことだけ）。
+ */
+const MARK = '[douga-pip]';
+const BACK = MARK + 'back';
+const LEFT = MARK + 'left';
+
 /** 送り・戻しの秒数。既定は 10 秒 */
 const DEFAULT_SKIP = 10;
 
@@ -199,6 +210,13 @@ function controlScript(seconds, buttons) {
     }
   };
 
+  if (!window.__dougaPipLeave) {
+    window.__dougaPipLeave = true;
+    // 小窓を閉じたとき、本体が最小になっていると行き場が無くなる。
+    // 画面側に知らせて、最小なら元に戻してもらう
+    document.addEventListener('leavepictureinpicture', () => console.log('${LEFT}'), true);
+  }
+
   if (window.__dougaPip) {
     // すでに入っている。秒数だけ入れ替えて、すぐ付け直す
     window.__dougaPip.step = STEP;
@@ -339,6 +357,7 @@ function docScript(seconds) {
       const nextBtn = make('▶|', '次の動画');
       const adBtn = make('広告スキップ', '流れている広告を飛ばす');
       adBtn.id = 'ad';
+      const homeBtn = make('タブに戻る', 'この窓を閉じて、Douga を前に出す');
 
       const seek = d.createElement('input');
       seek.type = 'range';
@@ -400,6 +419,11 @@ function docScript(seconds) {
       prevBtn.addEventListener('click', () => press(PREV, WORDS_PREV));
       nextBtn.addEventListener('click', () => press(NEXT, WORDS_NEXT));
       adBtn.addEventListener('click', () => press(SKIP_ADS, []));
+      homeBtn.addEventListener('click', () => {
+        // 最小になっていても前に出してもらう。閉じるより先に言う
+        console.log('${BACK}');
+        win.close();
+      });
 
       video.addEventListener('timeupdate', paint);
       video.addEventListener('play', paint);
@@ -468,6 +492,9 @@ module.exports = {
   NEXT_WORDS,
   PREV_WORDS,
   AD_SKIP_HINTS,
+  MARK,
+  BACK,
+  LEFT,
   BUTTON_MODES,
   DEFAULT_BUTTONS,
   OPEN_WAIT,

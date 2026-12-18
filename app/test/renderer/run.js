@@ -387,6 +387,97 @@ const pressed = (marks.step || [])[0];
 check('押すとタブが増える', pressed && pressed.count === 2, pressed);
 check('そこが開く', pressed && pressed.last === 'https://example.net/two', pressed);
 
+group('ブックマークの名前を付け替える');
+/*
+ * 題の所をそのまま書ける欄にして、Enter で決める。
+ * 画面だけ変わって覚えていない、では次に開いたとき元に戻る。
+ * 覚えようとした中身まで見る。
+ */
+const nameLook = (what) =>
+  'JSON.stringify({' +
+  "  title: (document.querySelector('#browse-panel-list .entry-title') || {}).textContent || ''," +
+  "  editing: !!document.querySelector('#browse-panel-list .entry-rename-box')," +
+  "  value: (document.querySelector('#browse-panel-list .entry-rename-box') || {}).value || ''," +
+  "  drag: !!(document.querySelector('#browse-panel-list li') || {}).draggable," +
+  `  what: '${what}'` +
+  '})';
+const typeIn = (text, key) =>
+  '(() => {' +
+  "const box = document.querySelector('#browse-panel-list .entry-rename-box');" +
+  'if (!box) return;' +
+  `box.value = ${JSON.stringify(text)};` +
+  `box.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }));` +
+  '})()';
+const named = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: { tabs: [{ url: 'https://example.com/one' }], activeIndex: 0 },
+  bookmarks: [{ url: 'https://example.net/two', title: '長くて分かりにくい題' }],
+  then: "showTab('browse');openBrowsePanel('bookmarks')",
+  extra: nameLook('start'),
+  steps: [
+    "document.querySelector('#browse-panel-list .entry-rename').click()",
+    typeIn('仕事', 'Enter'),
+    "document.querySelector('#browse-panel-list .entry-rename').click()",
+    typeIn('やめた名前', 'Escape'),
+  ],
+});
+const first = named.extra || {};
+const editing = named.step[0] || {};
+const saved = named.step[1] || {};
+const reopened = named.step[2] || {};
+const gaveUp = named.step[3] || {};
+check('画面が開く', !!named.extra, named.out.slice(-300));
+check('はじめは元の題', first.title === '長くて分かりにくい題', first);
+check('「名前」を押すと書ける欄になる', editing.editing === true, editing);
+check('いまの名前が入っている', editing.value === '長くて分かりにくい題', editing);
+check(
+  '書いている間は、つまんで動かせない',
+  editing.drag === false,
+  'つまめると、文字を選ぼうとしただけで並びが変わる',
+);
+check('Enter で決まる', saved.title === '仕事', saved);
+check('欄は閉じる', saved.editing === false, saved);
+check('決めた後はまたつまめる', saved.drag === true, saved);
+check('もう一度開ける', reopened.editing === true, reopened);
+check('Esc なら元のまま', gaveUp.title === '仕事', gaveUp);
+check('Esc でも欄は閉じる', gaveUp.editing === false, gaveUp);
+
+group('浮かせた窓から本体を呼び戻す');
+/*
+ * 浮かせた窓を閉じたとき、本体が最小になっていると行き場が無くなる。
+ * ページから印の付いた一行を出してもらい、画面側がそれを拾って
+ * 本体を前に出す。「タブに戻る」は必ず、ただ閉じただけなら最小のときだけ。
+ */
+const callFront = "JSON.stringify(window.dougaProbe.calls('window:toFront'))";
+const front = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 5 },
+  session: { tabs: [{ url: 'https://example.com/one' }], activeIndex: 0 },
+  extra: callFront,
+  steps: [
+    'browseTabs[0].view.executeJavaScript("console.log(\'[douga-pip]left\')")',
+    'browseTabs[0].view.executeJavaScript("console.log(\'[douga-pip]back\')")',
+    'browseTabs[0].view.executeJavaScript("console.log(\'ただの独り言\')")',
+  ],
+});
+const none = front.extra || [];
+const left = front.step[0] || [];
+const toTab = front.step[1] || [];
+const noise = front.step[2] || [];
+check('はじめは呼んでいない', none.length === 0, none);
+check('閉じた合図で呼ぶ', left.length === 1, left);
+check(
+  'ただ閉じただけなら、最小のときだけ',
+  left[0] && left[0].arg && left[0].arg.always === false,
+  left,
+);
+check('「タブに戻る」でも呼ぶ', toTab.length === 2, toTab);
+check('そのときは必ず前に出す', toTab[1] && toTab[1].arg && toTab[1].arg.always === true, toTab);
+check(
+  '印の無い独り言では呼ばない',
+  noise.length === 2,
+  'ページが何か書くたびに窓が出てきては困る',
+);
+
 group('上の帯');
 const top = openCase({
   settings: { topSize: 'tiny', tabOrder: ['settings', 'browse'] },
