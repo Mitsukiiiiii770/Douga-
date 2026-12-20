@@ -541,6 +541,21 @@ const capped = full.after || [];
 check('増やさない', capped.length === 2, capped);
 check('今のタブで開く', capped[0] && capped[0].url === 'https://example.org/', capped[0]);
 
+group('タブ数に上限が無いとき');
+/*
+ * 既定で 5 枚までにしていたせいで「6 枚しか開けない」と言われた。
+ * 上限なし（0）なら、何枚でも開けることを見る。
+ */
+const many = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'about:blank', maxBrowseTabs: 0 },
+  session: null,
+  then: "for (let i = 0; i < 11; i++) createTab({ url: 'about:blank#' + i, focus: false }); 1",
+  extra: "JSON.stringify({ add: document.getElementById('browse-newtab').disabled })",
+});
+const lots = many.after || [];
+check('12 枚まで開く', lots.length === 12, lots.length);
+check('足す + も押せるまま', many.extra && many.extra.add === false, many.extra);
+
 group('開き直さない設定のとき');
 const fresh = openCase({
   settings: { restoreTabs: false, browseHomePage: 'https://example.org/', maxBrowseTabs: 5 },

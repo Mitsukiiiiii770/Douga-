@@ -638,11 +638,16 @@ input[type="number"] {
   padding: 4px 8px 0;
   overflow-x: auto;
   scrollbar-width: thin;
+  /* 右端に貼り付いている + の下へ、見せたいタブを送り込まない */
+  scroll-padding-right: 60px;
 }
 .browse-tab {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 数が増えたら縮む。縮みきっても閉じる × は押せる幅を残す */
+  flex: 0 1 auto;
+  min-width: 68px;
   max-width: 220px;
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -678,10 +683,13 @@ input[type="number"] {
 }
 .tab-add {
   flex: none;
+  /* 列が横に流れても、足す + は右端に残す */
+  position: sticky;
+  right: 0;
+  background: var(--bg, #11131a);
   padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: transparent;
   color: inherit;
   cursor: pointer;
 }

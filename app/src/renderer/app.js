@@ -769,7 +769,7 @@ async function loadSettings() {
   $('keep-versions').value = s.keepVersions === undefined ? 3 : s.keepVersions;
   $('open-at-login').checked = !!s.openAtLogin;
   $('watch-clipboard').checked = s.watchClipboard !== false;
-  $('max-tabs').value = s.maxBrowseTabs || 5;
+  $('max-tabs').value = api.browse.tabLimitClamp(s.maxBrowseTabs);
   $('browse-home-page').value = s.browseHomePage === undefined ? '' : s.browseHomePage;
   $('search-url').value = s.searchUrl || '';
   $('block-ads').checked = s.blockAds !== false;
@@ -1049,7 +1049,8 @@ api.bridge.onPaired(async () => {
  */
 const browseState = {
   metaScript: null,
-  maxTabs: 5,
+  // タブ数の上限。0 なら無制限（既定）
+  maxTabs: 0,
   homePage: 'https://www.google.com',
   searchUrl: 'https://www.google.com/search?q=%s',
   showBookmarkBar: true,
@@ -1102,8 +1103,7 @@ function makeWebview(partition, url) {
 }
 
 function createTab({ url = null, view = null, focus = true } = {}) {
-  const cfg = browseTabs.length ? browseState.maxTabs : Infinity;
-  if (browseTabs.length >= cfg) return null;
+  if (!api.browse.canOpenTab(browseTabs.length, browseState.maxTabs)) return null;
 
   const first = $('browse-view');
   const partition = first ? first.getAttribute('partition') : 'persist:douga-browse';
@@ -1576,7 +1576,10 @@ function renderTabs() {
 
     bar.insertBefore(item, add);
   });
-  add.disabled = browseTabs.length >= browseState.maxTabs;
+  add.disabled = !api.browse.canOpenTab(browseTabs.length, browseState.maxTabs);
+  // タブが多くなると列からはみ出す。今見ているタブは必ず見えるようにする
+  const here = bar.querySelector('.browse-tab.is-active');
+  if (here && here.scrollIntoView) here.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function syncUrlBar() {
@@ -1602,7 +1605,7 @@ async function initBrowse() {
   browseState.metaScript = await api.browse.metaScript();
   try {
     const cfg = await api.settings.get();
-    browseState.maxTabs = cfg.maxBrowseTabs || 5;
+    browseState.maxTabs = api.browse.tabLimit(cfg);
     if (cfg.browseHomePage !== undefined) browseState.homePage = cfg.browseHomePage;
     if (cfg.searchUrl) browseState.searchUrl = cfg.searchUrl;
     browseState.showBookmarkBar = cfg.showBookmarkBar !== false;
@@ -1633,7 +1636,8 @@ async function initBrowse() {
     if (firstTab) firstTab.restore = previous.tabs[0];
     // 2 枚目から先は裏。開かれるまで読み込まないので、起動のたびに
     // 全部のページへ行くことにはならない
-    for (const entry of previous.tabs.slice(1, browseState.maxTabs)) {
+    // 上限が無ければ、覚えている分だけ開き直す
+    for (const entry of previous.tabs.slice(1, browseState.maxTabs || undefined)) {
       const made = createTab({ url: entry.url, focus: false });
       if (made) made.restore = entry;
     }
@@ -3914,8 +3918,10 @@ $('browse-home-page').addEventListener('change', async (event) => {
 });
 
 $('max-tabs').addEventListener('change', async (event) => {
-  const value = Math.max(1, Math.min(12, Number(event.target.value) || 5));
+  const value = api.browse.tabLimitClamp(event.target.value);
   event.target.value = value;
+  browseState.maxTabs = value;
+  renderTabs();
   await api.settings.set({ maxBrowseTabs: value });
 });
 

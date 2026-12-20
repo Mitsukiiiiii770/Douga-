@@ -41,6 +41,7 @@ const suites = [
   'top-bar.test.js',
   'panel-layout.test.js',
   'drop-spot.test.js',
+  'tab-limit.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

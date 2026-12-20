@@ -291,7 +291,8 @@ function freshStore() {
 
   store.saveSession(
     Array.from({ length: store.MAX_SESSION_TABS + 5 }, (_, i) => ({ url: `https://s${i}.example/` })),
-    99
+    // 上限より後ろ（在り得ない位置）を渡す
+    store.MAX_SESSION_TABS + 50
   );
   const many = store.lastSession();
   check('上限で頭打ちになる', many.tabs.length === store.MAX_SESSION_TABS, many.tabs.length);

@@ -93,8 +93,10 @@ const DEFAULTS = {
   // 前に閉じたときの窓の形 {x, y, width, height, maximized}
   windowBounds: null,
   openAtLogin: false,
-  // アプリ内ブラウザで一度に開けるタブの数
-  maxBrowseTabs: 5,
+  // アプリ内ブラウザで一度に開けるタブの数。0 なら無制限
+  maxBrowseTabs: 0,
+  // 一度だけの手直し。昔書かれた 5 枚の上限を外したか（下の load() を見よ）
+  tabLimitFreed: false,
   // 新しいタブを開いたとき、すぐそちらを表示するか。
   // 既定は裏で開く（読んでいる途中で画面が変わるのは邪魔）
   focusNewTab: false,
@@ -151,7 +153,16 @@ function load() {
   // 一時期、実在しない場所を初期値にしていた。初期値もファイルに書かれるので、
   // 初期値を直すだけでは、その間に開いた人の設定に残り続ける
   if (stored.gifmakerSource === 'Mitsukiiiiii770/gifmaker') delete stored.gifmakerSource;
+  // 以前はタブを 5 枚で打ち止めにしていた。初期値もファイルに書かれるので、
+  // 初期値を無制限に変えるだけでは、それまでに開いた人には効かない。
+  // 一度だけ、書かれていた上限を外す。欲しい人は設定で付け直せる
+  const freeTabs = !stored.tabLimitFreed;
+  if (freeTabs) delete stored.maxBrowseTabs;
   cache = { ...DEFAULTS, ...stored };
+  if (freeTabs) {
+    cache.tabLimitFreed = true;
+    save();
+  }
   if (!cache.downloadDir) cache.downloadDir = app.getPath('downloads');
   if (!cache.token) {
     cache.token = crypto.randomBytes(24).toString('hex');

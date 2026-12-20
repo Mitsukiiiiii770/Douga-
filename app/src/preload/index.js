@@ -7,6 +7,7 @@ const searchShared = require('../shared/search');
 const newTabShared = require('../shared/new-tab');
 const backgroundTabs = require('../shared/background-tabs');
 const tabPreview = require('../shared/tab-preview');
+const tabLimit = require('../shared/tab-limit');
 const pageSummary = require('../shared/page-summary');
 const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
@@ -157,6 +158,10 @@ contextBridge.exposeInMainWorld('douga', {
     // 裏のタブをどう扱うか
     tabModes: () => backgroundTabs.MODES,
     tabMode: (settings) => backgroundTabs.modeFrom(settings),
+    tabLimit: (settings) => tabLimit.limitFrom(settings),
+    tabLimitClamp: (value) => tabLimit.clamp(value),
+    tabLimitWord: (value) => tabLimit.limitWord(value),
+    canOpenTab: (count, limit) => tabLimit.canOpen(count, limit),
     tabPlan: (mode, focus) => backgroundTabs.planFor(mode, focus),
     // 標準を合わせたときの小窓
     previewCard: (tab, options) => tabPreview.cardFor(tab, options),
