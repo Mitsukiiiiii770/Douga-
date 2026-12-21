@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>生配信もどき</title>
+<!--
+  生配信のページの代わり。
+
+  ツイッチのような配信は、終わりが無い（duration が Infinity）、
+  巻き戻せる幅が限られている、という点で録画と違う。ここでは
+  canvas の映像をそのまま流して、同じ形（終わりの無い映像）を作る。
+  外へ出ずに、同じ当たり方ができる。
+-->
+<body style="margin:0;background:#111">
+<video id="v" playsinline autoplay muted style="width:640px"></video>
+<canvas id="c" width="640" height="360" style="display:none"></canvas>
+<script>
+  const c = document.getElementById('c');
+  const g = c.getContext('2d');
+  let n = 0;
+  setInterval(() => {
+    n += 1;
+    g.fillStyle = '#1b3b6f';
+    g.fillRect(0, 0, 640, 360);
+    g.fillStyle = '#fff';
+    g.font = '48px sans-serif';
+    g.fillText('LIVE ' + n, 40, 200);
+  }, 100);
+  const v = document.getElementById('v');
+  v.srcObject = c.captureStream(10);
+  const go = () => v.play().catch(() => {});
+  go();
+  setInterval(go, 300);
+</script>

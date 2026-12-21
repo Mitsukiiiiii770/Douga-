@@ -260,6 +260,11 @@
         <div class="browse-tabs" id="browse-tabs">
           <button id="browse-newtab" class="tab-add" title="新しいタブ">＋</button>
         </div>
+        <!-- ミニ窓のときだけ出す細い帯。映像に重ねず、その上に置く -->
+        <div class="mini-bar" id="mini-bar" hidden>
+          <span class="mini-title" id="mini-title"></span>
+          <button id="mini-exit" class="ghost small" title="元の大きさに戻す (Esc)">戻す</button>
+        </div>
         <div class="browse-view" id="browse-host">
           <!--
             partition は HTML に書いておく必要がある。
@@ -444,12 +449,14 @@
             <span>裏で開いたタブ</span>
             <select id="background-tabs"></select>
           </label>
-          <label class="check">
-            <input type="checkbox" id="pip-detailed" />
-            <span>浮かせた窓に、シークバーと送り・戻しを出す</span>
+          <label class="field">
+            <span>「浮かせる」を押したとき</span>
+            <select id="pip-mode"></select>
             <small class="muted">
-              切ると、Chromium が作る普通の小窓になります（再生／一時停止と前後の動画だけ）。
-              普通の小窓には、シークバーも n 秒送りも置けません
+              小窓は Chromium が作るもので、他のアプリの上に出ますが、置けるボタンは
+              Chromium が決めたものだけです（シークバーはありません）。
+              ミニ窓は Douga 自体を小さくして手前に出します。映しているのはページ
+              そのものなので、そのサイトのシークバーも設定もそのまま使えます
             </small>
           </label>
           <label class="field">

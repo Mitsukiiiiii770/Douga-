@@ -246,15 +246,24 @@ const run = (doc) => new Function('document', `return ${pip.SCRIPT};`)(doc);
   check('知らない値は既定に戻す', pip.buttonsFrom({ pipButtons: 'なにか' }) === 'seek');
   check('全てに名前がある', pip.BUTTON_MODES.every((m) => m.id && m.name));
 
-  group('くわしい操作の付いた窓');
-  const docWin = pip.docScript(12);
-  check('使えない所では、普通の小窓に任せる', docWin.includes("'nodoc'"));
-  check('時間を切って諦める', docWin.includes(String(pip.OPEN_WAIT)));
-  check('シークバーを置く', docWin.includes("type = 'range'"));
-  check('選んだ秒数が入る', docWin.includes('12'));
-  check('映像は元の場所へ戻す', docWin.includes('pagehide') && docWin.includes('insertBefore'));
-  check('「タブに戻る」を置く', docWin.includes('タブに戻る') && docWin.includes(pip.BACK));
-  check('文として組み立てられる', typeof new Function(docWin) === 'function');
+  group('浮かせ方');
+  check('既定は Chromium の小窓', pip.modeFrom({}) === 'small');
+  check('何も渡されなくても落ちない', pip.modeFrom(null) === 'small');
+  check('ミニ窓を選べる', pip.modeFrom({ pipMode: 'mini' }) === 'mini');
+  check('知らない値は既定に戻す', pip.modeFrom({ pipMode: 'なにか' }) === 'small');
+  check('全てに名前がある', pip.MODES.every((m) => m.id && m.name));
+  /*
+   * アプリ内ブラウザ（webview）の中で documentPictureInPicture.requestWindow()
+   * を呼ぶと、そのページを動かしている処理ごと落ちる（Electron 33 で確認）。
+   * 生配信に限らずどのページでも落ちるので、この道は使わない。
+   * 入れ直してしまわないよう、ここで見張る。
+   */
+  check('窓を作り替える道は持たない', typeof pip.docScript !== 'function');
+  check('そのための言葉も残っていない', !pip.SCRIPT.includes('documentPictureInPicture'));
+  check(
+    '付け足す操作にも入っていない',
+    !pip.controlScript(10, 'seek').includes('documentPictureInPicture')
+  );
 
   const live = fakePage({ video: { duration: Infinity, currentTime: 0 } });
   live.run(pip.controlScript(10));

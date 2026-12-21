@@ -1455,3 +1455,48 @@ body[data-top-size='tiny'] .browse-tab {
   padding-bottom: 1px;
   font-size: 11px;
 }
+
+/* ---------- ミニ窓 ---------- */
+
+/*
+ * Douga 自体を小さくして、常に手前に出す見せ方。
+ * 画面からは、見ているページ以外を全部引っ込める。
+ * 映像に帯を重ねると押し場所が隠れるので、帯は映像の上に置く。
+ */
+.mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--muted, #8b93a7);
+}
+.mini-bar[hidden] {
+  display: none;
+}
+.mini-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.is-mini .topbar,
+body.is-mini .browse-bar,
+body.is-mini .browse-tabs,
+body.is-mini #bookmark-bar,
+body.is-mini #browse-status,
+body.is-mini #browse-download,
+body.is-mini #login-offer,
+body.is-mini #tab-card,
+body.is-mini #browse-panel {
+  display: none !important;
+}
+body.is-mini .panel {
+  padding: 0;
+}
+body.is-mini .browse-view {
+  margin-top: 0;
+  border: none;
+  border-radius: 0;
+}

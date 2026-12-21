@@ -14,12 +14,6 @@
  */
 
 /**
- * くわしい窓が開くのを待つ時間（ミリ秒）。
- * これを過ぎたら諦めて、普通の小窓に切り替える
- */
-const OPEN_WAIT = 2500;
-
-/**
  * ページから画面側へ知らせるときの合図。
  *
  * ページの中から画面へ直に話す道は無いので、console に印の付いた一行を
@@ -52,6 +46,25 @@ const PREV_WORDS = ['前の動画', '前の曲', '前へ', 'previous video', 'pr
 const AD_SKIP_HINTS = require('./ad-skip').SKIP_BUTTONS;
 
 /** 浮かせた窓の左右のボタンを、何に使うか */
+/**
+ * 浮かせ方。
+ *
+ * small: Chromium が作る小窓。他のアプリの上に出るが、置けるボタンは
+ *        Chromium が決めたものだけ（シークバーは無い）。
+ * mini:  Douga 自体を小さくして、常に手前に出す。映しているのはページ
+ *        そのものなので、そのサイトのシークバーも設定もそのまま使える。
+ */
+const MODES = [
+  { id: 'small', name: '小窓（他のアプリの上に出る）' },
+  { id: 'mini', name: 'ミニ窓（Douga を小さくして手前に）' }
+];
+const DEFAULT_MODE = 'small';
+
+function modeFrom(settings) {
+  const raw = settings ? settings.pipMode : undefined;
+  return MODES.some((m) => m.id === raw) ? raw : DEFAULT_MODE;
+}
+
 const BUTTON_MODES = [
   { id: 'seek', name: '送り・戻し（n 秒）' },
   { id: 'track', name: '前の動画・次の動画' }
@@ -234,225 +247,20 @@ function controlScript(seconds, buttons) {
 }
 
 
-/**
- * くわしい操作を付けた、浮かせた窓。
+/*
+ * ここに在った「くわしい操作の付いた窓」（Document Picture-in-Picture）は
+ * 外した。アプリ内ブラウザ（webview）の中で
+ * documentPictureInPicture.requestWindow() を呼ぶと、そのページを動かして
+ * いる処理ごと落ちる。Electron 33 で確かめた（render-process-gone /
+ * reason: killed）。生配信に限った話ではなく、どのページでも落ちる。
  *
- * Chromium が作る普通の小窓には、再生／一時停止と前後の曲しか無い。
- * シークバーも n 秒送りも、そもそも置ける場所が無い（窓の中身は
- * Chromium が描くので、こちらからボタンを足せない）。
+ * 窓の中身を自分で描けるのはこの道だけなので、シークバーや n 秒送りを
+ * 浮かせた窓に置くことはできない。Chromium が作る小窓には、そもそも
+ * その置き場所が無い（binary を見ても、送り・戻しのボタンは作られていない）。
  *
- * もう一つの道が Document Picture-in-Picture で、こちらは中身が
- * ただの HTML なので、帯でも送りでも自分で置ける。映像は、ページから
- * この窓へ move して見せる（映ったまま動き続ける）。閉じたら元の場所へ戻す。
- *
- * 使えない所（古い Chromium、安全でない場所）では 'nodoc' を返す。
- * 呼ぶ側は、そのとき普通の小窓に切り替える。
- *
- * @param {number} seconds 送り・戻しの秒数
+ * 代わりに、Douga そのものを小さくして手前に出す「ミニ窓」を用意した。
+ * 中身はページそのものなので、そのサイトの操作がそのまま使える。
  */
-function docScript(seconds) {
-  const step = skipFrom({ pipSkipSeconds: seconds });
-  return `(() => {
-  if (!window.documentPictureInPicture) return Promise.resolve('nodoc');
-  const STEP = ${step};
-  const NEXT = ${JSON.stringify(NEXT_HINTS)};
-  const PREV = ${JSON.stringify(PREV_HINTS)};
-  const WORDS_NEXT = ${JSON.stringify(NEXT_WORDS)};
-  const WORDS_PREV = ${JSON.stringify(PREV_WORDS)};
-  const SKIP_ADS = ${JSON.stringify(AD_SKIP_HINTS)};
-
-  const open = documentPictureInPicture.window;
-  if (open && !open.closed) { open.close(); return Promise.resolve('closed'); }
-
-  const all = Array.prototype.slice.call(document.querySelectorAll('video'));
-  const usable = all.filter((v) => v.readyState > 0);
-  const size = (v) => (v.clientWidth || 0) * (v.clientHeight || 0);
-  usable.sort((a, b) => ((b.paused ? 0 : 1e9) + size(b)) - ((a.paused ? 0 : 1e9) + size(a)));
-  const video = usable[0];
-  if (!video) return Promise.resolve('none');
-
-  const shown = (el) => {
-    if (!el || el.disabled) return false;
-    const box = el.getBoundingClientRect();
-    return box.width > 0 && box.height > 0;
-  };
-  const byWord = (words) => {
-    const list = Array.prototype.slice.call(
-      document.querySelectorAll('button, a[href], [role=button]')
-    );
-    return list.find((el) => {
-      if (!shown(el)) return false;
-      const say = ((el.getAttribute('aria-label') || '') + ' ' + (el.title || '')).toLowerCase();
-      return say.trim() ? words.some((w) => say.indexOf(w) >= 0) : false;
-    }) || null;
-  };
-  const control = (hints, words) => {
-    for (const sel of hints) {
-      const el = document.querySelector(sel);
-      if (shown(el)) return el;
-    }
-    return words.length ? byWord(words) : null;
-  };
-
-  const ratio = (video.videoWidth || 16) / (video.videoHeight || 9);
-  const wide = 480;
-  /*
-   * 窓が出せない所では、約束が返ってこないことがある。待ち続けると
-   * 「押したのに何も起きない」まま固まるので、時間を切って諦め、
-   * 普通の小窓に切り替えてもらう。映像を動かすのは窓が出てからなので、
-   * 諦めてもページはそのまま。
-   */
-  let gaveUp = false;
-  const late = new Promise((ok) => setTimeout(() => { gaveUp = true; ok('nodoc'); }, ${OPEN_WAIT}));
-  const asked = documentPictureInPicture
-    .requestWindow({ width: wide, height: Math.round(wide / ratio) + 64 })
-    .then((win) => {
-      // 諦めた後で窓が出てきたら、そのまま閉じる。
-      // 普通の小窓と二重になり、映像がどちらに居るのか分からなくなる
-      if (gaveUp) { win.close(); return 'late'; }
-      const d = win.document;
-      // 戻す場所を覚えておく。閉じたら必ずここへ返す
-      const home = video.parentElement;
-      const after = video.nextSibling;
-
-      const style = d.createElement('style');
-      style.textContent = [
-        'html,body{margin:0;height:100%;background:#000;color:#fff;',
-        'font-family:system-ui,sans-serif;overflow:hidden}',
-        '#wrap{height:100%;display:flex;flex-direction:column}',
-        '#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}',
-        '#stage video{width:100%;height:100%;object-fit:contain;background:#000}',
-        '#bar{display:flex;align-items:center;gap:6px;padding:4px 8px;background:#111}',
-        '#bar button{background:#222;color:#fff;border:1px solid #333;border-radius:6px;',
-        'min-width:34px;height:26px;font-size:12px;cursor:pointer}',
-        '#bar button:hover{background:#333}',
-        '#bar button[hidden]{display:none}',
-        '#seek{flex:1;min-width:40px;accent-color:#4f8cff}',
-        '#time{font-size:11px;color:#bbb;white-space:nowrap}',
-        '#ad{background:#b45309;border-color:#b45309}'
-      ].join('');
-      d.head.appendChild(style);
-
-      const wrap = d.createElement('div');
-      wrap.id = 'wrap';
-      const stage = d.createElement('div');
-      stage.id = 'stage';
-      wrap.appendChild(stage);
-      const bar = d.createElement('div');
-      bar.id = 'bar';
-      wrap.appendChild(bar);
-      d.body.appendChild(wrap);
-
-      const make = (text, title) => {
-        const b = d.createElement('button');
-        b.textContent = text;
-        b.title = title;
-        bar.appendChild(b);
-        return b;
-      };
-      const prevBtn = make('|◀', '前の動画');
-      const backBtn = make('◀◀', STEP + ' 秒もどす');
-      const playBtn = make('▮▮', '再生 / 一時停止');
-      const fwdBtn = make('▶▶', STEP + ' 秒すすむ');
-      const nextBtn = make('▶|', '次の動画');
-      const adBtn = make('広告スキップ', '流れている広告を飛ばす');
-      adBtn.id = 'ad';
-      const homeBtn = make('タブに戻る', 'この窓を閉じて、Douga を前に出す');
-
-      const seek = d.createElement('input');
-      seek.type = 'range';
-      seek.id = 'seek';
-      seek.min = '0';
-      seek.max = '1000';
-      seek.value = '0';
-      bar.insertBefore(seek, prevBtn);
-      const time = d.createElement('span');
-      time.id = 'time';
-      bar.appendChild(time);
-
-      // 映像をこちらへ移す。元の場所には同じ高さの空きを残す
-      const hold = d.createElement('div');
-      stage.appendChild(video);
-
-      const clock = (n) => {
-        if (!isFinite(n) || n < 0) n = 0;
-        const m = Math.floor(n / 60);
-        const s2 = Math.floor(n % 60);
-        return m + ':' + (s2 < 10 ? '0' : '') + s2;
-      };
-      let dragging = false;
-      const live = () => !isFinite(video.duration) || video.duration <= 0;
-      const paint = () => {
-        playBtn.textContent = video.paused ? '▶' : '▮▮';
-        if (live()) {
-          seek.hidden = true;
-          time.textContent = '配信中';
-          return;
-        }
-        seek.hidden = false;
-        if (!dragging) seek.value = String(Math.round((video.currentTime / video.duration) * 1000));
-        time.textContent = clock(video.currentTime) + ' / ' + clock(video.duration);
-      };
-      const move = (by) => {
-        const to = video.currentTime + by;
-        const end = isFinite(video.duration) ? video.duration : to;
-        video.currentTime = Math.max(0, Math.min(end, to));
-      };
-      seek.addEventListener('input', () => {
-        dragging = true;
-        if (!live()) time.textContent = clock((Number(seek.value) / 1000) * video.duration) + ' / ' + clock(video.duration);
-      });
-      seek.addEventListener('change', () => {
-        dragging = false;
-        if (!live()) video.currentTime = (Number(seek.value) / 1000) * video.duration;
-      });
-      backBtn.addEventListener('click', () => move(-STEP));
-      fwdBtn.addEventListener('click', () => move(STEP));
-      playBtn.addEventListener('click', () => {
-        if (video.paused) video.play().catch(() => {});
-        else video.pause();
-      });
-      const press = (hints, words) => {
-        const el = control(hints, words);
-        if (el) el.click();
-      };
-      prevBtn.addEventListener('click', () => press(PREV, WORDS_PREV));
-      nextBtn.addEventListener('click', () => press(NEXT, WORDS_NEXT));
-      adBtn.addEventListener('click', () => press(SKIP_ADS, []));
-      homeBtn.addEventListener('click', () => {
-        // 最小になっていても前に出してもらう。閉じるより先に言う
-        console.log('${BACK}');
-        win.close();
-      });
-
-      video.addEventListener('timeupdate', paint);
-      video.addEventListener('play', paint);
-      video.addEventListener('pause', paint);
-      paint();
-
-      // 前後と広告は、ページの作りが変わるたびに出たり消えたりする。
-      // 押しても何も起きないボタンは出さない
-      const watch = () => {
-        prevBtn.hidden = !control(PREV, WORDS_PREV);
-        nextBtn.hidden = !control(NEXT, WORDS_NEXT);
-        adBtn.hidden = !control(SKIP_ADS, []);
-      };
-      watch();
-      const timer = win.setInterval(watch, 500);
-
-      win.addEventListener('pagehide', () => {
-        win.clearInterval(timer);
-        video.removeEventListener('timeupdate', paint);
-        video.removeEventListener('play', paint);
-        video.removeEventListener('pause', paint);
-        if (home) home.insertBefore(video, after);
-        if (hold.parentElement) hold.remove();
-      });
-      return 'ok';
-    }, (e) => 'ng:' + ((e && e.message) || ''));
-  return Promise.race([asked, late]);
-})()`;
-}
 
 /** 浮かせる・戻すを同じ操作で行き来する */
 const SCRIPT = `(() => {
@@ -497,10 +305,11 @@ module.exports = {
   LEFT,
   BUTTON_MODES,
   DEFAULT_BUTTONS,
-  OPEN_WAIT,
+  MODES,
+  DEFAULT_MODE,
+  modeFrom,
   buttonsFrom,
   skipFrom,
   controlScript,
-  docScript,
   noticeFor
 };

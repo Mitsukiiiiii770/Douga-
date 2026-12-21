@@ -277,6 +277,84 @@ check(
 check('裏へ回しても進み続ける', away && later && later.time > away.time, [away, later]);
 check('裏へ回しても音は消さない', away && away.muted === false, away);
 
+/**
+ * 生配信のページ。終わりが無い（duration が Infinity）映像を流す。
+ * ツイッチのような配信と同じ形を、外へ出ずに作る
+ */
+function livePage() {
+  return 'file://' + path.join(__dirname, '..', 'fixtures', 'live-page.html');
+}
+
+group('生配信を浮かせたとき');
+/*
+ * webview の中で documentPictureInPicture.requestWindow() を呼ぶと、
+ * ページを動かしている処理ごと落ちる（Electron 33）。落ちると
+ * 「浮かせるを押したら真っ白になった」という形で表に出る。
+ * 押した後もページが生きていることを見る。
+ */
+const liveLook =
+  '(async () => {' +
+  '  const tab = browseTabs[0];' +
+  '  let got = null;' +
+  '  try {' +
+  '    got = JSON.parse(await tab.view.executeJavaScript(' +
+  '      \'JSON.stringify({ here: location.protocol,' +
+  '        endless: document.getElementById("v").duration === Infinity,' +
+  '        playing: !document.getElementById("v").paused,' +
+  '        floating: !!document.pictureInPictureElement })\'));' +
+  '  } catch (e) { got = { here: "落ちた:" + (e && e.message) }; }' +
+  '  return JSON.stringify(got);' +
+  '})()';
+const liveFloat = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 0 },
+  session: { tabs: [{ url: livePage() }], activeIndex: 0 },
+  extra: liveLook,
+  steps: ["$('browse-pip').click()", 'null'],
+});
+const beforeFloat = liveFloat.extra || {};
+const [floatedLive, settledLive] = liveFloat.step || [];
+check('終わりの無い映像が流れている', beforeFloat.endless === true, beforeFloat);
+check('浮かせる前は動いている', beforeFloat.playing === true, beforeFloat);
+check('押してもページは落ちない', floatedLive && floatedLive.here === 'file:', floatedLive);
+check('押した後も動いている', floatedLive && floatedLive.playing === true, floatedLive);
+check('浮いている', floatedLive && floatedLive.floating === true, floatedLive);
+check('しばらく経っても落ちない', settledLive && settledLive.here === 'file:', settledLive);
+
+group('ミニ窓にする');
+/*
+ * 小窓にはシークバーを置けず、置ける道（Document PiP）は落ちる。
+ * 代わりに Douga 自体を小さくして手前に出す。映しているのはページ
+ * そのものなので、そのサイトの操作がそのまま使える。
+ */
+const miniLook =
+  "JSON.stringify({ mini: document.body.classList.contains('is-mini')," +
+  " bar: document.getElementById('mini-bar').hidden === false," +
+  " top: getComputedStyle(document.querySelector('.topbar')).display," +
+  " title: document.getElementById('mini-title').textContent," +
+  " asked: dougaProbe.calls('window:mini').map((one) => one.arg) })";
+const miniCase = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 0, pipMode: 'mini' },
+  session: { tabs: [{ url: videoPage() }], activeIndex: 0 },
+  extra: miniLook,
+  steps: [
+    "$('browse-pip').click()",
+    "document.getElementById('mini-exit').click()",
+    "$('browse-pip').click()",
+    "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))"
+  ]
+});
+const [small, backBig, small2, byEsc] = miniCase.step || [];
+check('最初はミニ窓ではない', miniCase.extra && miniCase.extra.mini === false, miniCase.extra);
+check('押すとミニ窓になる', small && small.mini === true, small);
+check('上の帯は引っ込む', small && small.top === 'none', small);
+check('戻す帯が出る', small && small.bar === true, small);
+check('何を見ているかが分かる', small && !!small.title, small);
+check('主処理にも頼む', small && small.asked && small.asked[0] === true, small);
+check('「戻す」で元に戻る', backBig && backBig.mini === false, backBig);
+check('戻したことも頼む', backBig && backBig.asked && backBig.asked[1] === false, backBig);
+check('もう一度押せばまたミニ窓', small2 && small2.mini === true, small2);
+check('Esc でも戻る', byEsc && byEsc.mini === false, byEsc);
+
 group('浮かせた窓の送り・戻し');
 // 窓のボタンは Chromium が出すので、ここでは「登録された動きが本当に
 // 動画を動かすか」を直に呼んで確かめる。登録を見張ってから浮かせる

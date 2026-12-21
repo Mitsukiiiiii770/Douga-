@@ -70,7 +70,8 @@ contextBridge.exposeInMainWorld('douga', {
   },
   // 本体の窓そのものの出し入れ
   window: {
-    toFront: (how) => ipcRenderer.invoke('window:toFront', how)
+    toFront: (how) => ipcRenderer.invoke('window:toFront', how),
+    mini: (on) => ipcRenderer.invoke('window:mini', on)
   },
   bridge: {
     status: () => ipcRenderer.invoke('bridge:status'),
@@ -150,6 +151,7 @@ contextBridge.exposeInMainWorld('douga', {
     bookmarkRename: (info) => ipcRenderer.invoke('browse:bookmarkRename', info),
     isBookmarked: (url) => ipcRenderer.invoke('browse:isBookmarked', url),
     onOpenTab: listen('browse:open-tab'),
+    onCrashed: listen('browse:crashed'),
     // 新しいタブの開き方。判断は共通のものを使う
     newTab: (payload) => newTabShared.normalize(payload),
     // その押し方は「新しいタブで開きたい」か
@@ -175,7 +177,8 @@ contextBridge.exposeInMainWorld('douga', {
     pipControls: (seconds, buttons) => pip.controlScript(seconds, buttons),
     pipButtonModes: () => pip.BUTTON_MODES,
     pipButtons: (all) => pip.buttonsFrom(all),
-    pipDoc: (seconds) => pip.docScript(seconds),
+    pipModes: () => pip.MODES,
+    pipMode: (settings) => pip.modeFrom(settings),
     pipMark: () => pip.MARK,
     pipBack: () => pip.BACK,
     pipSkip: (all) => pip.skipFrom(all),

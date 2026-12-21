@@ -100,6 +100,8 @@ function createWindow() {
     saveTimer = setTimeout(() => {
       saveTimer = null;
       if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
+      // ミニ窓の間は覚えない。次に開いたとき、小さいままになってしまう
+      if (beforeMini) return;
       // 最大化中は、戻したときの形のほうを覚える
       settings.set({
         windowBounds: { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() }
@@ -113,6 +115,11 @@ function createWindow() {
   mainWindow.on('close', () => {
     if (saveTimer) clearTimeout(saveTimer);
     if (mainWindow.isMinimized()) return;
+    // ミニ窓のまま閉じられたら、小さくする前の形を覚える
+    if (beforeMini) {
+      settings.set({ windowBounds: beforeMini });
+      return;
+    }
     settings.set({
       windowBounds: { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() }
     });
@@ -170,6 +177,13 @@ function createWindow() {
       frame.executeJavaScript(danmaku.pageScript(settings.get())).catch(() => {
         /* 入れられなくても再生はできる */
       });
+    });
+
+    // ページを動かしている処理が落ちたとき。
+    // 何も言わないと「真っ白なまま戻らない」ので、画面に知らせる
+    contents.on('render-process-gone', (_e, info) => {
+      diagnostics.note(`ページが落ちました（${(info && info.reason) || '理由不明'}）`);
+      send('browse:crashed', { reason: (info && info.reason) || '' });
     });
 
     danmakuTargets.add(contents);
@@ -602,6 +616,50 @@ ipcMain.handle('browse:bookmarkRename', (_event, info) => browseStore.renameBook
  * always が false のときは、最小になっているときだけ動かす。
  * ただ閉じただけで、見ていた別のソフトの前に割り込むことはしない。
  */
+/** ミニ窓にする前の形。ミニ窓でないときは null */
+let beforeMini = null;
+
+/*
+ * ミニ窓。
+ *
+ * 浮かせた窓の中身は Chromium が描くので、こちらからボタンを足せない。
+ * 足せるようにする道（Document Picture-in-Picture）は、アプリ内ブラウザの
+ * 中から呼ぶとページごと落ちる。だから窓の中を作り替えるのではなく、
+ * Douga 自身を小さくして手前に出す。映しているのはページそのものなので、
+ * そのサイトのシークバーも設定もそのまま使える。
+ */
+ipcMain.handle('window:mini', (_event, want) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const on = !!want;
+  if (on === !!beforeMini) return on;
+  if (on) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    beforeMini = { ...mainWindow.getNormalBounds(), maximized: mainWindow.isMaximized() };
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    const area = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+    const width = Math.min(520, Math.max(320, area.width - 40));
+    // 16:9 の映像と、下の細い帯の分
+    const height = Math.min(area.height - 40, Math.round((width * 9) / 16) + 36);
+    mainWindow.setBounds({
+      x: area.x + area.width - width - 20,
+      y: area.y + area.height - height - 20,
+      width,
+      height
+    });
+    mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    mainWindow.show();
+    return true;
+  }
+  mainWindow.setAlwaysOnTop(false);
+  const { maximized, ...box } = beforeMini;
+  beforeMini = null;
+  mainWindow.setBounds(box);
+  if (maximized) mainWindow.maximize();
+  mainWindow.show();
+  mainWindow.focus();
+  return false;
+});
+
 ipcMain.handle('window:toFront', (_event, how) => {
   if (!mainWindow || mainWindow.isDestroyed()) return false;
   const always = !!(how && how.always);

@@ -111,8 +111,8 @@ const DEFAULTS = {
   tabPreviewLoads: false,
   // 浮かせた窓の送り・戻しの秒数
   pipSkipSeconds: 10,
-  // 浮かせた窓に、こちらで作ったシークバーと送り・戻しを出すか
-  pipDetailed: true,
+  // 浮かせ方。'small'（Chromium の小窓）/ 'mini'（Douga を小さくして手前に）
+  pipMode: 'small',
   // 普通の小窓にしたときの、左右のボタンの使い道
   pipButtons: 'seek',
   // 上の帯の大きさ。normal / small / tiny

@@ -785,8 +785,8 @@ async function loadSettings() {
   applyAllLayouts();
   $('pip-skip').value = api.browse.pipSkip(s);
   browseState.pipSkip = api.browse.pipSkip(s);
-  browseState.pipDetailed = s.pipDetailed !== false;
-  $('pip-detailed').checked = browseState.pipDetailed;
+  browseState.pipMode = api.browse.pipMode(s);
+  fillPipModes(browseState.pipMode);
   fillPipButtons(api.browse.pipButtons(s));
   browseState.pipButtons = api.browse.pipButtons(s);
   $('tab-preview').checked = s.tabPreview !== false;
@@ -1061,7 +1061,10 @@ const browseState = {
   tabPreviewLive: true,
   tabPreviewLoads: false,
   pipSkip: 10,
-  pipDetailed: true,
+  // 浮かせ方。'small'（Chromium の小窓）/ 'mini'（Douga を小さくして手前に）
+  pipMode: 'small',
+  // いまミニ窓か
+  mini: false,
   pipButtons: 'seek'
 };
 
@@ -1577,6 +1580,8 @@ function renderTabs() {
     bar.insertBefore(item, add);
   });
   add.disabled = !api.browse.canOpenTab(browseTabs.length, browseState.maxTabs);
+  // ミニ窓では、いま何を見ているかが題でしか分からない
+  if (browseState.mini) $('mini-title').textContent = (activeTab && activeTab.title) || '';
   // タブが多くなると列からはみ出す。今見ているタブは必ず見えるようにする
   const here = bar.querySelector('.browse-tab.is-active');
   if (here && here.scrollIntoView) here.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1613,7 +1618,7 @@ async function initBrowse() {
     browseState.tabMode = api.browse.tabMode(cfg);
     browseState.tabPreview = cfg.tabPreview !== false;
     browseState.pipSkip = api.browse.pipSkip(cfg);
-    browseState.pipDetailed = cfg.pipDetailed !== false;
+    browseState.pipMode = api.browse.pipMode(cfg);
     browseState.pipButtons = api.browse.pipButtons(cfg);
     browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
@@ -1702,36 +1707,55 @@ function sayInBrowse(text) {
  * 窓そのものは Chromium が作る。他のソフトの上に残るので、
  * 別のことをしながら見られる。裏に回しても止めない。
  */
+/**
+ * 動画を浮かせる。
+ *
+ * 道は 2 つある。
+ *
+ * 小窓   … Chromium が作る、他のアプリの上に出る小さな窓。中身は
+ *          Chromium が描くので、こちらから足せるのは Media Session で
+ *          決められたものだけ（シークバーは、そもそも作られていない）。
+ * ミニ窓 … Douga 自体を小さくして、常に手前に出す。映しているのは
+ *          ページそのものなので、そのサイトの操作がそのまま使える。
+ *
+ * 窓の中身を自分で描ける道（Document Picture-in-Picture）は使わない。
+ * アプリ内ブラウザの中から呼ぶと、ページごと落ちる（shared/pip.js を見よ）。
+ */
 function popOut() {
+  if (browseState.pipMode === 'mini') {
+    setMini(!browseState.mini);
+    return;
+  }
   const tab = activeTab;
   if (!tab || !tab.ready) return;
+  // 先に、浮かせた窓に出す送り・戻しのボタンを用意しておく
+  tab.view
+    .executeJavaScript(api.browse.pipControls(browseState.pipSkip, browseState.pipButtons))
+    .catch(() => {});
   // 第 2 引数は「人が押した」印。これが無いと Chromium に断られる
-  const ask = (script) => tab.view.executeJavaScript(script, true);
-  const simple = () => {
-    // 先に、浮かせた窓に出す送り・戻しのボタンを用意しておく
-    tab.view
-      .executeJavaScript(api.browse.pipControls(browseState.pipSkip, browseState.pipButtons))
-      .catch(() => {});
-    return ask(api.browse.pipScript());
-  };
-  try {
-    if (browseState.pipDetailed === false) {
-      simple()
-        .then((got) => sayInBrowse(api.browse.pipNotice(got)))
-        .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
-      return;
-    }
-    // くわしい操作の付いた窓を先に試す。使えない所では普通の小窓に戻す
-    ask(api.browse.pipDoc(browseState.pipSkip))
-      .then((got) => {
-        if (got !== 'nodoc') return api.browse.pipNotice(got);
-        return simple().then((again) => api.browse.pipNotice(again));
-      })
-      .then((word) => sayInBrowse(word))
-      .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
-  } catch {
-    sayInBrowse(api.browse.pipNotice('ng:'));
+  tab.view
+    .executeJavaScript(api.browse.pipScript(), true)
+    .then((got) => sayInBrowse(api.browse.pipNotice(got)))
+    .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
+}
+
+/**
+ * ミニ窓にする・戻す。
+ *
+ * 画面からは、見ているページだけを残して他を引っ込める。
+ * 窓の大きさと「常に手前」は主処理が受け持つ。
+ */
+function setMini(on) {
+  const want = !!on;
+  if (want && !activeTab) return;
+  browseState.mini = want;
+  document.body.classList.toggle('is-mini', want);
+  $('mini-bar').hidden = !want;
+  if (want) {
+    showTab('browse');
+    $('mini-title').textContent = (activeTab && activeTab.title) || '';
   }
+  api.window.mini(want).catch(() => {});
 }
 
 function renderBrowseStatus() {
@@ -2296,6 +2320,7 @@ $('browse-star').addEventListener('click', async () => {
 });
 
 $('browse-pip').addEventListener('click', popOut);
+$('mini-exit').addEventListener('click', () => setMini(false));
 $('browse-marks').addEventListener('click', () => openBrowsePanel('bookmarks'));
 $('browse-hist').addEventListener('click', () => openBrowsePanel('history'));
 $('browse-panel-close').addEventListener('click', closeBrowsePanel);
@@ -2921,6 +2946,13 @@ api.browse.onShortcut((action) => {
   runBrowseShortcut(action);
 });
 
+// ページを動かしている処理が落ちたとき。
+// 黙って真っ白になるので、何が起きたかと、戻し方を出す
+api.browse.onCrashed(() => {
+  showTab('browse');
+  sayInBrowse('ページが落ちました。⟳ で読み込み直してください');
+});
+
 // アプリ内ブラウザの中のリンクが「新しいタブ」を要求したとき
 api.browse.onOpenTab((payload) => {
   const asked = api.browse.newTab(payload);
@@ -2933,6 +2965,12 @@ api.browse.onOpenTab((payload) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  // ミニ窓は、戻し方が分からなくなるのがいちばん困る。Esc をいつでも効かせる
+  if (browseState.mini && event.key === 'Escape') {
+    event.preventDefault();
+    setMini(false);
+    return;
+  }
   if (!document.querySelector('.panel[data-panel="browse"]').classList.contains('is-active')) return;
   const action = api.browse.shortcutFor(event);
   if (!action) return;
@@ -3776,6 +3814,19 @@ $('tab-preview').addEventListener('change', async (event) => {
 });
 
 /** 普通の小窓にしたときの、左右のボタンの使い道を選ぶ欄を埋める */
+function fillPipModes(current) {
+  const select = $('pip-mode');
+  if (select.children.length === 0) {
+    for (const mode of api.browse.pipModes()) {
+      const option = document.createElement('option');
+      option.value = mode.id;
+      option.textContent = mode.name;
+      select.appendChild(option);
+    }
+  }
+  select.value = current;
+}
+
 function fillPipButtons(current) {
   const select = $('pip-buttons');
   if (select.children.length === 0) {
@@ -3794,9 +3845,10 @@ $('pip-buttons').addEventListener('change', async (event) => {
   await api.settings.set({ pipButtons: event.target.value });
 });
 
-$('pip-detailed').addEventListener('change', async (event) => {
-  browseState.pipDetailed = event.target.checked;
-  await api.settings.set({ pipDetailed: event.target.checked });
+$('pip-mode').addEventListener('change', async (event) => {
+  browseState.pipMode = api.browse.pipMode({ pipMode: event.target.value });
+  event.target.value = browseState.pipMode;
+  await api.settings.set({ pipMode: browseState.pipMode });
 });
 
 $('pip-skip').addEventListener('change', async (event) => {
