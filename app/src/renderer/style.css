@@ -260,6 +260,14 @@ input[type="number"] {
   font-size: 13px;
   cursor: pointer;
 }
+/* 説明が横に付くとき、見出しのほうが先に折り返されると読みにくい */
+.check > span {
+  flex: none;
+}
+.check > small {
+  flex: 1;
+  min-width: 0;
+}
 
 .row {
   display: flex;
@@ -1499,4 +1507,18 @@ body.is-mini .browse-view {
   margin-top: 0;
   border: none;
   border-radius: 0;
+}
+
+/* 種類ごとの分け先の名前 */
+.kind-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 6px 0 2px;
+}
+.kind-folders[hidden] {
+  display: none;
+}
+.kind-field span {
+  font-size: 11px;
 }

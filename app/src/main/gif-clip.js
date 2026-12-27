@@ -13,6 +13,7 @@ const path = require('path');
 const postprocess = require('./postprocess');
 const settings = require('./settings');
 const gifClipShared = require('../shared/gif-clip');
+const kinds = require('../shared/kinds');
 
 /** 札や一覧に出す、最近作った分の上限 */
 const MAX_RECENT = 12;
@@ -20,11 +21,29 @@ const MAX_RECENT = 12;
 /**
  * 保存先を決める。
  *
- * 元の動画と同じ場所に置く。別の場所に散らすと、後から対応が分からない。
+ * 種類ごとに分ける設定なら GIF のフォルダへ。分けない設定なら、
+ * 元の動画と同じ場所に置く（どちらでもないと、後から対応が分からない）。
  * 同じ名前があれば番号を足す。黙って上書きすると、前に作った分が消える。
  */
+function gifDir(input) {
+  let cfg = {};
+  try {
+    cfg = settings.get();
+  } catch {
+    /* 設定が読めなければ、元の動画の隣に置く */
+  }
+  if (cfg.sortByKind === false || !cfg.downloadDir) return path.dirname(input);
+  const dir = kinds.resolveOutDir(cfg.downloadDir, cfg, { kind: 'gif' });
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch {
+    return path.dirname(input);
+  }
+  return dir;
+}
+
 function outputPathFor(input, options) {
-  const dir = path.dirname(input);
+  const dir = gifDir(input);
   const base = path.basename(input, path.extname(input));
   const at = Math.round(Number(options.start) || 0);
   let candidate = path.join(dir, `${base} (${at}s).gif`);

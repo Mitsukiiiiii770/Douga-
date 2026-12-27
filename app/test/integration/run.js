@@ -141,6 +141,11 @@ fs.mkdirSync(outDir, { recursive: true });
       gifError = err.message;
     }
     check('落ちずに通る', !gifError, gifError);
+    check(
+      'GIF のフォルダへ入る',
+      !!made && path.dirname(made.filePath) === path.join(outDir, 'GIF'),
+      made && made.filePath
+    );
     check('ファイルができる', !!made && fs.existsSync(made.filePath), made && made.filePath);
     check('中身がある', !!made && made.size > 0, made && made.size);
     check(

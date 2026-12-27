@@ -19,6 +19,7 @@ const widgetsShared = require('../shared/widgets');
 const gifClipShared = require('../shared/gif-clip');
 /* ===== GIF切り出し ここまで ===== */
 const foldering = require('../shared/foldering');
+const kinds = require('../shared/kinds');
 
 /**
  * レンダラーに公開する API。nodeIntegration は無効なので、
@@ -49,6 +50,10 @@ contextBridge.exposeInMainWorld('douga', {
     chooseDir: () => ipcRenderer.invoke('settings:chooseDir'),
     // 保存先の分け方の選択肢
     folderPatterns: () => foldering.PATTERNS,
+    // 種類ごとの分け先
+    kinds: () => kinds.KINDS.map((k) => ({ id: k.id, name: k.name, folder: k.folder })),
+    kindFolder: (id, named) => kinds.folderOf(id, named),
+    kindOf: (about) => kinds.kindOf(about),
     // 上の帯の大きさと、上のタブの並び
     topSizes: () => topBar.SIZES,
     topSize: (all) => topBar.sizeFrom(all),

@@ -136,6 +136,38 @@ const queue = require('../src/main/queue');
   check('空でも落ちない', dup.findPrevious('') === null);
   check('壊れた URL でも落ちない', dup.findPrevious('???') === null);
 
+  group('落とす場所を種類ごとに分ける');
+  /*
+   * 動画は動画のフォルダへ、音だけ取り出すなら音声のフォルダへ。
+   * ここで決めた場所がそのまま yt-dlp に渡るので、間違えると
+   * 「落ちたのに見付からない」という形で表に出る。
+   */
+  const base = path.join(os.tmpdir(), 'douga-test-kind');
+  const kindQueue = new queue.Queue();
+  kindQueue.pump = () => {};
+  kindQueue.storePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'douga-kindq-')), 'jobs.json');
+  settings.set({ downloadDir: base, sortByKind: true, folderPattern: '', kindFolders: {} });
+  const asVideo = kindQueue.add({ url: 'https://site.example/v', title: '動画' });
+  check('動画は動画のフォルダへ', asVideo.outDir === path.join(base, '動画'), asVideo.outDir);
+  const asAudio = kindQueue.add({ url: 'https://site.example/a', title: '曲', mode: 'audio' });
+  check('音だけなら音声のフォルダへ', asAudio.outDir === path.join(base, '音声'), asAudio.outDir);
+
+  settings.set({ folderPattern: 'site' });
+  const bySite = kindQueue.add({ url: 'https://www.site.example/w', title: '動画' });
+  check(
+    '種類の下で、さらにサイトごと',
+    bySite.outDir === path.join(base, '動画', 'site.example'),
+    bySite.outDir
+  );
+
+  settings.set({ sortByKind: false, folderPattern: '' });
+  const plain = kindQueue.add({ url: 'https://site.example/x', title: '動画' });
+  check('分けない設定なら、今までどおり', plain.outDir === base, plain.outDir);
+
+  settings.set({ sortByKind: true, kindFolders: { video: 'Movies' } });
+  const renamed = kindQueue.add({ url: 'https://site.example/y', title: '動画' });
+  check('名前を付け替えられる', renamed.outDir === path.join(base, 'Movies'), renamed.outDir);
+
   done('queue');
 })().catch((err) => {
   console.error('例外:', err);

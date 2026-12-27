@@ -285,6 +285,105 @@ function livePage() {
   return 'file://' + path.join(__dirname, '..', 'fixtures', 'live-page.html');
 }
 
+group('種類ごとの分け先を設定から変える');
+const kindUi = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'about:blank', sortByKind: true },
+  session: null,
+  extra:
+    "JSON.stringify({ on: document.getElementById('sort-by-kind').checked," +
+    " shown: document.getElementById('kind-folders').hidden === false," +
+    " names: [...document.querySelectorAll('#kind-folders input[data-kind]')]" +
+    "   .map((f) => f.dataset.kind + ':' + f.value)," +
+    " saved: dougaProbe.saved() })",
+  steps: [
+    "showTab('settings')",
+    // 名前を付け替える
+    "(() => { const f = document.querySelector('#kind-folders input[data-kind=\"doc\"]');" +
+    " f.value = 'Documents'; f.dispatchEvent(new Event('change')); })()",
+    // フォルダに使えない字は、その場で直される
+    "(() => { const f = document.querySelector('#kind-folders input[data-kind=\"video\"]');" +
+    " f.value = 'a/b'; f.dispatchEvent(new Event('change')); })()",
+    // 切ると、名前の欄も引っ込む
+    "(() => { const b = document.getElementById('sort-by-kind');" +
+    " b.checked = false; b.dispatchEvent(new Event('change')); })()"
+  ]
+});
+const [shownUi, renamedUi, cleanedUi, offUi] = kindUi.step || [];
+check('種類ごとの欄が出る', shownUi && shownUi.shown === true, shownUi);
+check('既定の名前が入っている', (shownUi && shownUi.names || []).includes('doc:資料'), shownUi);
+check('GIF も別に並ぶ', (shownUi && shownUi.names || []).includes('gif:GIF'), shownUi);
+check(
+  '付け替えたら覚える',
+  renamedUi && renamedUi.saved && renamedUi.saved.kindFolders &&
+    renamedUi.saved.kindFolders.doc === 'Documents',
+  renamedUi && renamedUi.saved,
+);
+check(
+  'フォルダに使えない字は、その場で直す',
+  cleanedUi && cleanedUi.saved.kindFolders.video === 'a_b',
+  cleanedUi && cleanedUi.saved,
+);
+check(
+  '付け替えていないものは覚えない',
+  cleanedUi && cleanedUi.saved.kindFolders.image === undefined,
+  cleanedUi && cleanedUi.saved,
+);
+check('切れる', offUi && offUi.saved.sortByKind === false, offUi && offUi.saved);
+check('切ると名前の欄も引っ込む', offUi && offUi.shown === false, offUi);
+
+group('落としたものを種類ごとに分ける');
+/*
+ * 落とす仕掛け（will-download）は Electron の session が持つので、
+ * 作り物では確かめられない。本物の session で本当に落として、
+ * 出来上がった場所を見る。
+ */
+const DOWNLOAD_CASE = path.join(__dirname, 'download-case.js');
+function downloadCase(args) {
+  const done = spawnSync(electron, [DOWNLOAD_CASE, '--no-sandbox', ...(args || [])], {
+    encoding: 'utf8',
+    timeout: 120000
+  });
+  const line = `${done.stdout || ''}`.split('\n').find((l) => l.startsWith('LANDED '));
+  try {
+    return line ? JSON.parse(line.slice(7)) : null;
+  } catch {
+    return null;
+  }
+}
+const sorted = downloadCase([]);
+const whereIs = (list, tail) => {
+  const found = (list || []).find((one) => one.path.endsWith(tail));
+  return found ? found.path : null;
+};
+check('落ちきる', sorted && sorted.length === 7, sorted && sorted.length);
+check('全部そこに在る', (sorted || []).every((one) => one.there === true), sorted);
+check('PDF は資料へ', whereIs(sorted, 'shiryou.pdf') === '資料/shiryou.pdf', sorted);
+check('画像は画像へ', whereIs(sorted, 'e.png') === '画像/e.png', sorted);
+check('GIF は画像と分ける', whereIs(sorted, 'u.gif') === 'GIF/u.gif', sorted);
+check('動画は動画へ', whereIs(sorted, 'm.mp4') === '動画/m.mp4', sorted);
+check('zip は書庫へ', whereIs(sorted, 'z.zip') === '書庫/z.zip', sorted);
+check(
+  '中身を名乗らなくても、拡張子で分ける',
+  whereIs(sorted, 'nanoru.xlsx') === '資料/nanoru.xlsx',
+  sorted,
+);
+check('手掛かりが無ければ、その他へ', whereIs(sorted, 'nazo') === 'その他/nazo', sorted);
+
+const flat = downloadCase(['--sort=off']);
+check('分けない設定なら、今までどおり', whereIs(flat, 'shiryou.pdf') === 'shiryou.pdf', flat);
+
+const renamed = downloadCase(['--names={"doc":"Documents"}', '--pattern=site']);
+check(
+  '名前を付け替えられる',
+  whereIs(renamed, 'shiryou.pdf') === 'Documents/127.0.0.1/shiryou.pdf',
+  renamed,
+);
+check(
+  '付け替えていないものは既定のまま',
+  whereIs(renamed, 'e.png') === '画像/127.0.0.1/e.png',
+  renamed,
+);
+
 group('生配信を浮かせたとき');
 /*
  * webview の中で documentPictureInPicture.requestWindow() を呼ぶと、

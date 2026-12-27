@@ -698,6 +698,16 @@
             </label>
           </div>
           <label class="check">
+            <input type="checkbox" id="sort-by-kind" />
+            <span>種類ごとのフォルダへ自動で分ける</span>
+            <small class="muted">
+              動画・音声・画像・GIF・資料（PDF など）・書庫を、落とす時点で分けます。
+              上の「保存先の分け方」も使うと、種類の下でさらにサイト別・日付別になります。
+              どれにも当たらないものは「その他」に入ります
+            </small>
+          </label>
+          <div class="kind-folders" id="kind-folders" hidden></div>
+          <label class="check">
             <input type="checkbox" id="notify-complete" />
             <span>終わったら通知する</span>
           </label>

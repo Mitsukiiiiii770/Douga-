@@ -11,7 +11,7 @@ const postprocess = require('./postprocess');
 const { urlKey } = require('../shared/url-key');
 const diagnostics = require('./diagnostics');
 const cookies = require('./cookies');
-const foldering = require('../shared/foldering');
+const kinds = require('../shared/kinds');
 const settings = require('./settings');
 
 /** 実行中とみなす状態。アプリ終了で中断されるのはこれら */
@@ -190,12 +190,13 @@ class Queue extends EventEmitter {
       embedThumbnail: !!spec.thumbnailEmbed,
       headers: spec.headers || {},
       cookieFile: spec.cookieFile || null,
-      // 設定に従ってサイトごと・日付ごとに分ける。
+      // 設定に従って、種類ごと・サイトごと・日付ごとに分ける。
       // 落とす時点で分けておかないと、溜まってからでは整理できない
       outDir:
         spec.outDir ||
-        foldering.resolveOutDir(settings.get().downloadDir, {
-          pattern: settings.get().folderPattern,
+        kinds.resolveOutDir(settings.get().downloadDir, settings.get(), {
+          // 音だけ取り出す指定なら、置き場所も音声のほう
+          kind: spec.mode === 'audio' ? 'audio' : 'video',
           // 題材のページ。マニフェストへ落ちた場合でも元のページで分ける
           pageUrl: spec.pageUrl || spec.url
         }),

@@ -759,6 +759,8 @@ async function loadSettings() {
     }
   }
   select.value = s.folderPattern || '';
+  $('sort-by-kind').checked = s.sortByKind !== false;
+  renderKindFolders(s.kindFolders || {}, s.sortByKind !== false);
 
   $('bridge-port').value = s.bridgePort;
   $('bridge-enabled').checked = s.bridgeEnabled;
@@ -878,6 +880,12 @@ $('limit-rate').addEventListener('change', async (event) => {
 
 $('folder-pattern').addEventListener('change', async (event) => {
   await api.settings.set({ folderPattern: event.target.value });
+});
+
+$('sort-by-kind').addEventListener('change', async (event) => {
+  const on = event.target.checked;
+  $('kind-folders').hidden = !on;
+  await api.settings.set({ sortByKind: on });
 });
 
 $('notify-complete').addEventListener('change', async (event) => {
@@ -2487,6 +2495,52 @@ $('gifclip-on').addEventListener('change', async (event) => {
  * 設定の「ダウンロードタブに札を置く」を切れば、動きとしては止まる。
  * 丸ごと消すときの手順は docs/remove-home-cards.ja.md に書いてある。
  */
+
+/**
+ * 種類ごとの分け先の名前。
+ *
+ * 既定は日本語だが、英語の名前が好きな人も、既に使っているフォルダへ
+ * 合わせたい人も居る。空にしたら既定に戻す（空のままだと、分ける設定
+ * なのに分かれない、という分かりにくい形になる）。
+ */
+const kindNames = {};
+
+function renderKindFolders(named, on) {
+  const host = $('kind-folders');
+  host.hidden = !on;
+  Object.keys(kindNames).forEach((key) => delete kindNames[key]);
+  Object.assign(kindNames, named || {});
+  if (host.dataset.filled) {
+    for (const field of host.querySelectorAll('input[data-kind]')) {
+      field.value = api.settings.kindFolder(field.dataset.kind, kindNames);
+    }
+    return;
+  }
+  host.dataset.filled = '1';
+  for (const kind of api.settings.kinds()) {
+    const label = document.createElement('label');
+    label.className = 'field kind-field';
+    const title = document.createElement('span');
+    title.textContent = kind.name;
+    const field = document.createElement('input');
+    field.type = 'text';
+    field.spellcheck = false;
+    field.dataset.kind = kind.id;
+    field.placeholder = kind.folder;
+    field.value = api.settings.kindFolder(kind.id, kindNames);
+    field.addEventListener('change', async () => {
+      // 入れられた名前をそのまま使わない。フォルダに使えない字は直す
+      const safe = api.settings.kindFolder(kind.id, { [kind.id]: field.value });
+      field.value = safe;
+      if (safe === kind.folder) delete kindNames[kind.id];
+      else kindNames[kind.id] = safe;
+      await api.settings.set({ kindFolders: { ...kindNames } });
+    });
+    label.appendChild(title);
+    label.appendChild(field);
+    host.appendChild(label);
+  }
+}
 
 /* ---------------- ダウンロードタブの札 ---------------- */
 

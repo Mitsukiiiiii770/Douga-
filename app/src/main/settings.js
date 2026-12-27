@@ -25,6 +25,10 @@ const DEFAULTS = {
   limitRate: '',
   // 保存先の分け方。'' / 'site' / 'date' / 'site/date'
   folderPattern: '',
+  // 落としたものを、種類ごとのフォルダへ自動で分けるか
+  sortByKind: true,
+  // 種類ごとのフォルダ名。既定から変えたものだけ入る { video: 'Movies' }
+  kindFolders: {},
   // 終わったときに Windows の通知を出す
   notifyOnComplete: true,
   // アプリ内ブラウザでログイン情報を覚えるか

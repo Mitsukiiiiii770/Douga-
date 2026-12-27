@@ -7,6 +7,7 @@ const path = require('path');
 const detect = require('../shared/detect');
 const adblock = require('../shared/adblock');
 const settings = require('./settings');
+const kinds = require('../shared/kinds');
 const diagnostics = require('./diagnostics');
 
 /**
@@ -168,8 +169,21 @@ class Browser extends EventEmitter {
 
       let target = '';
       try {
-        fs.mkdirSync(dir, { recursive: true });
-        target = freeName(dir, item.getFilename() || 'download');
+        // 種類ごとに分ける。相手が名乗った種類と拡張子だけで見分け、
+        // どちらにも当たらなければ「その他」へ入れる
+        const name = item.getFilename() || 'download';
+        let mime = '';
+        try {
+          mime = item.getMimeType() || '';
+        } catch {
+          /* 名乗っていなければ拡張子だけで見る */
+        }
+        const place = kinds.resolveOutDir(dir, settings.get(), {
+          kind: kinds.kindOf({ name, mime, url: item.getURL() }),
+          pageUrl: item.getURL()
+        });
+        fs.mkdirSync(place, { recursive: true });
+        target = freeName(place, name);
         item.setSavePath(target);
       } catch {
         return; // 決められなければ Electron の既定（保存先を尋ねる）に任せる
