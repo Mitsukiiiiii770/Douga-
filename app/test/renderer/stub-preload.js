@@ -28,6 +28,9 @@ const SAVED = {};
 /** 主処理に向けて呼んだ窓口の控え。呼んだかどうかを見るため */
 const CALLS = [];
 
+/** 後から分けたかどうか。「元に戻す」の出し入れを見るため */
+const ORGANIZED = { done: false };
+
 /** 聞かれた窓口ごとの答え。知らないものは null */
 function answerFor(channel, args) {
   const name = String(channel || '');
@@ -40,6 +43,27 @@ function answerFor(channel, args) {
     item.title = String(info.title || '').trim() || info.url;
     return true;
   }
+  // もう落としてあるファイルを後から分ける。主処理の代わりに、決まった答えを返す
+  if (name === 'organize:plan') {
+    return {
+      base: '/dl',
+      moves: [
+        { from: 'a.mp4', to: '動画/a.mp4', kind: 'video' },
+        { from: 'b.pdf', to: '資料/b.pdf', kind: 'doc' }
+      ],
+      left: [{ path: '.x', why: 'hidden', reason: '隠しファイル' }],
+      counts: { video: 1, doc: 1 }
+    };
+  }
+  if (name === 'organize:run') {
+    ORGANIZED.done = true;
+    return { base: '/dl', moved: 2, moves: [], left: [], counts: {}, failed: [] };
+  }
+  if (name === 'organize:undo') {
+    ORGANIZED.done = false;
+    return { undone: 2, failed: [] };
+  }
+  if (name === 'organize:canUndo') return ORGANIZED.done;
   if (name === 'settings:get' || name === 'settings:set') return SETTINGS;
   if (name === 'browse:lastSession') return SESSION;
   if (name === 'browse:partition') return 'persist:douga-browse';

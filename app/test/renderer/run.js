@@ -331,6 +331,42 @@ check(
 check('切れる', offUi && offUi.saved.sortByKind === false, offUi && offUi.saved);
 check('切ると名前の欄も引っ込む', offUi && offUi.shown === false, offUi);
 
+group('もう落としてあるファイルを、後から分ける');
+/*
+ * 人のファイルを動かすので、押したらすぐ動かす形にはしない。
+ * 先に一覧を出し、それを見てからもう一度押してもらう。
+ */
+const laterSort = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'about:blank', sortByKind: true },
+  session: null,
+  extra:
+    "JSON.stringify({ note: document.getElementById('organize-note').textContent," +
+    " rows: [...document.querySelectorAll('#organize-list li')].map((li) => li.textContent)," +
+    " listed: document.getElementById('organize-list').hidden === false," +
+    " canRun: document.getElementById('organize-run').hidden === false," +
+    " canUndo: document.getElementById('organize-undo').hidden === false," +
+    " ran: dougaProbe.calls('organize:run').length })",
+  steps: [
+    "showTab('settings')",
+    "document.getElementById('organize-look').click()",
+    "document.getElementById('organize-run').click()",
+    "document.getElementById('organize-undo').click()"
+  ]
+});
+const [atFirst, looked, didRun, undone] = laterSort.step || [];
+check('最初は一覧も出ていない', atFirst && atFirst.listed === false, atFirst);
+check('押す前は動かさない', atFirst && atFirst.ran === 0, atFirst);
+check('調べると一覧が出る', looked && looked.listed === true, looked);
+check('どこへ行くかが書いてある', (looked && looked.rows || []).some((r) => r.includes('→ 動画/a.mp4')), looked);
+check('調べただけでは動かさない', looked && looked.ran === 0, looked);
+check('そこで初めて「分ける」が出る', looked && looked.canRun === true, looked);
+check('そのままにする分も伝える', (looked && looked.note || '').includes('そのままにするもの'), looked);
+check('押すと動かす', didRun && didRun.ran === 1, didRun);
+check('結果を言う', (didRun && didRun.note || '').includes('2 件を分けました'), didRun);
+check('元に戻せると出る', didRun && didRun.canUndo === true, didRun);
+check('戻したと言う', (undone && undone.note || '').includes('元に戻しました'), undone);
+check('戻したら、戻す場所も消える', undone && undone.canUndo === false, undone);
+
 group('落としたものを種類ごとに分ける');
 /*
  * 落とす仕掛け（will-download）は Electron の session が持つので、
@@ -873,6 +909,47 @@ check('閉じると取っ手も消える', offAgain.handle === 'none', offAgain.
 check('「元に戻す」で並びが戻る', (reset.order || []).join() === (before.order || []).join(), reset.order);
 check('「元に戻す」で隠したものも出る', (reset.off || []).length === 0, reset.off);
 check('「元に戻す」で覚えたことも消える', reset.saved === null, reset.saved);
+
+group('配置を押していないとき');
+/*
+ * 配置を押していないのに、掴める見た目や光る線が出ると、ただの邪魔になる。
+ * 文字を選んで引きずった、画像をブラウザへ持っていった、という場面でも
+ * 出ていた。押していない間は、何もしないことを見る。
+ */
+const idleDrag =
+  '(() => {' +
+  "const host = [...document.querySelectorAll('.panel')].find((p) => p.dataset.panel === 'download');" +
+  "const got = [...host.querySelectorAll(':scope > [data-block]')];" +
+  'const to = got[0];' +
+  'const at = to.getBoundingClientRect();' +
+  'const dt = new DataTransfer();' +
+  'const make = (kind) => new DragEvent(kind, {' +
+  'dataTransfer: dt, bubbles: true, cancelable: true,' +
+  'clientX: at.left + 10, clientY: at.bottom - 2' +
+  '});' +
+  // 何かを引きずって、かたまりの上を通る
+  "got[got.length - 1].dispatchEvent(make('dragstart'));" +
+  "to.dispatchEvent(make('dragover'));" +
+  'window.probeIdle = {' +
+  "  line: to.classList.contains('drop-before') || to.classList.contains('drop-after')," +
+  '  canGrab: got.some((b) => b.draggable === true),' +
+  "  cursor: getComputedStyle(to).cursor," +
+  "  handle: getComputedStyle(to.querySelector(':scope > .block-handle') || to).display" +
+  '};' +
+  '})()';
+const idleCase = openCase({
+  settings: { restoreTabs: false, browseHomePage: 'https://example.org/', maxBrowseTabs: 5 },
+  session: null,
+  extra: 'JSON.stringify(window.probeIdle || null)',
+  steps: ["showTab('download')", idleDrag, 'setArranging(true)', idleDrag]
+});
+const [, idle, , arranging] = idleCase.step || [];
+check('ふだんは掴めない', idle && idle.canGrab === false, idle);
+check('引きずっても線は出ない', idle && idle.line === false, idle);
+check('掴める形のカーソルも出さない', idle && idle.cursor !== 'grab', idle);
+check('取っ手も出さない', idle && idle.handle === 'none', idle);
+check('配置を押せば掴める', arranging && arranging.canGrab === true, arranging);
+check('そのときは線も出る', arranging && arranging.line === true, arranging);
 
 group('落とす場所の見立て');
 /*

@@ -19,6 +19,7 @@ const settings = require('./settings');
 const binaries = require('./binaries');
 const engine = require('./engine');
 const queue = require('./queue');
+const organize = require('./organize');
 const bridge = require('./bridge');
 const cookies = require('./cookies');
 const postprocess = require('./postprocess');
@@ -1155,6 +1156,35 @@ ipcMain.handle('engine:cancelProbe', (_event, id) => {
 });
 
 ipcMain.handle('job:list', () => queue.list());
+
+/*
+ * もう落としてあるファイルを、後から種類ごとに分ける。
+ *
+ * 人のファイルを動かすので、組み立て（plan）と実行（run）を分けてある。
+ * 画面は先に一覧を出し、もう一度押されてから動かす。
+ * いま取り込んでいる最中のものには触らない。
+ */
+function busyFiles() {
+  const busy = [];
+  for (const job of queue.list()) {
+    if (job.status === 'completed' || job.status === 'failed' || job.status === 'canceled') continue;
+    if (job.filePath) busy.push(job.filePath);
+    if (job.sourcePath) busy.push(job.sourcePath);
+  }
+  return busy;
+}
+
+ipcMain.handle('organize:plan', (_event, how) =>
+  organize.plan({ deep: !!(how && how.deep), busy: busyFiles() })
+);
+
+ipcMain.handle('organize:run', (_event, how) =>
+  organize.run({ deep: !!(how && how.deep), busy: busyFiles() })
+);
+
+ipcMain.handle('organize:undo', () => organize.undo());
+
+ipcMain.handle('organize:canUndo', () => organize.canUndo());
 
 /* ===== 札 ここから（手順は docs/remove-home-cards.ja.md） ===== */
 

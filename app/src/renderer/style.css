@@ -796,6 +796,14 @@ input[type="number"] {
 .drop-after {
   position: relative;
 }
+/*
+ * 配置を押していないのに線が出ると、ただの邪魔になる。
+ * かたまりの線は、配置中だけに限る（札やタブの線はいつでも出る）
+ */
+body:not(.is-arranging) .panel > .drop-before::before,
+body:not(.is-arranging) .panel > .drop-after::after {
+  display: none;
+}
 .drop-before::before,
 .drop-after::after {
   content: '';
@@ -814,8 +822,8 @@ input[type="number"] {
 /* 縦に並んでいるものは、線も横向きにする */
 .client-list .drop-before::before,
 .client-list .drop-after::after,
-.panel > .drop-before::before,
-.panel > .drop-after::after {
+body.is-arranging .panel > .drop-before::before,
+body.is-arranging .panel > .drop-after::after {
   left: 0;
   right: 0;
   width: auto;
@@ -824,9 +832,9 @@ input[type="number"] {
   bottom: auto;
 }
 .client-list .drop-before::before,
-.panel > .drop-before::before { top: -3px; }
+body.is-arranging .panel > .drop-before::before { top: -3px; }
 .client-list .drop-after::after,
-.panel > .drop-after::after { bottom: -3px; }
+body.is-arranging .panel > .drop-after::after { bottom: -3px; }
 
 /*
  * 配置の並べ替え。
@@ -1521,4 +1529,32 @@ body.is-mini .browse-view {
 }
 .kind-field span {
   font-size: 11px;
+}
+
+/* もう落としてあるファイルを、後から分ける */
+.organize {
+  margin: 8px 0 2px;
+}
+.organize-list {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  max-height: 180px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--muted, #8b93a7);
+}
+.organize-list[hidden] {
+  display: none;
+}
+.organize-list li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.organize-list .to {
+  color: inherit;
+  opacity: 0.75;
 }

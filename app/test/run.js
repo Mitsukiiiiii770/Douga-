@@ -43,6 +43,7 @@ const suites = [
   'drop-spot.test.js',
   'tab-limit.test.js',
   'kinds.test.js',
+  'organize.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

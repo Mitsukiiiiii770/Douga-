@@ -707,6 +707,26 @@
             </small>
           </label>
           <div class="kind-folders" id="kind-folders" hidden></div>
+          <!--
+            もう落としてあるファイルも、後から分けられるようにする。
+            人のファイルを動かすので、先に一覧を出し、もう一度押されてから動かす
+          -->
+          <div class="organize">
+            <div class="row">
+              <button id="organize-look" class="ghost small">今あるファイルを調べる</button>
+              <button id="organize-run" class="primary small" hidden>この内容で分ける</button>
+              <button id="organize-undo" class="ghost small" hidden>さっき分けた分を元に戻す</button>
+              <label class="check">
+                <input type="checkbox" id="organize-deep" />
+                <span>下のフォルダの中も見る</span>
+              </label>
+            </div>
+            <p class="hint" id="organize-note">
+              保存先に溜まっているファイルを、同じ決まりで分けます。先に一覧を出すので、
+              見てから決められます。落としかけのものには触りません
+            </p>
+            <ul class="organize-list" id="organize-list" hidden></ul>
+          </div>
           <label class="check">
             <input type="checkbox" id="notify-complete" />
             <span>終わったら通知する</span>

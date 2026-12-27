@@ -761,6 +761,7 @@ async function loadSettings() {
   select.value = s.folderPattern || '';
   $('sort-by-kind').checked = s.sortByKind !== false;
   renderKindFolders(s.kindFolders || {}, s.sortByKind !== false);
+  refreshOrganizeUndo();
 
   $('bridge-port').value = s.bridgePort;
   $('bridge-enabled').checked = s.bridgeEnabled;
@@ -2036,13 +2037,25 @@ function startRename(item, box, entry) {
  * @param {(from: number, to: number) => unknown} onMove 動かし終えたときに呼ぶ。
  *   to は、動かす札を抜いた後の並びでの位置
  */
-function wireDrag(element, index, onMove) {
-  element.draggable = true;
+/**
+ * 掴んで並べ替えられるようにする。
+ *
+ * active を渡すと、それが true のときだけ効く。配置の編集のように
+ * 「押したときだけ動かせる」ものに使う。ふだんは掴めないだけでなく、
+ * 何かを引きずっただけで線が出ることも無い（文字を選んで引きずった、
+ * 画像をブラウザへ持っていった、という場面で線が出ると邪魔になる）。
+ */
+function wireDrag(element, index, onMove, active) {
+  const on = () => (typeof active === 'function' ? !!active() : true);
+  // いつでも掴めるものだけ、ここで印を付ける。
+  // そうでないものは、出し入れする側（wireBlocks）が持つ
+  if (!active) element.draggable = true;
   const at = () => (typeof index === 'function' ? index() : index);
 
   const clear = () => element.classList.remove('drop-before', 'drop-after');
 
   element.addEventListener('dragstart', (event) => {
+    if (!on()) return;
     event.dataTransfer.effectAllowed = 'move';
     // 文字を入れないとドラッグが始まらない環境がある
     event.dataTransfer.setData('text/plain', String(at()));
@@ -2054,6 +2067,7 @@ function wireDrag(element, index, onMove) {
   });
 
   element.addEventListener('dragover', (event) => {
+    if (!on()) return;
     event.preventDefault();
     // 札の上に居る間は、札の側で決める。入れ物の側にも渡すと、
     // 線の出る所と実際に入る所が別々に決まってしまう
@@ -2066,6 +2080,7 @@ function wireDrag(element, index, onMove) {
   element.addEventListener('dragleave', clear);
 
   element.addEventListener('drop', async (event) => {
+    if (!on()) return;
     event.preventDefault();
     event.stopPropagation();
     const after = pastHalf(element, event);
@@ -2080,16 +2095,17 @@ function wireDrag(element, index, onMove) {
   // 札と札の隙間や、並びの下の余白に落とされることがある。
   // そこで何もしないと「掴んで放したのに動かない」になるので、
   // 入れ物の側でも受け取り、いちばん近い札の隣に入れる
-  wireDropArea(element.parentElement, onMove);
+  wireDropArea(element.parentElement, onMove, active);
 }
 
 /**
  * 並びの入れ物そのものでも落とせるようにする。
  * 同じ入れ物に何度も付けない
  */
-function wireDropArea(host, onMove) {
+function wireDropArea(host, onMove, active) {
   if (!host || host.dataset.dropWired) return;
   host.dataset.dropWired = '1';
+  const on = () => (typeof active === 'function' ? !!active() : true);
   const spots = () => [...host.children].filter((el) => el.draggable);
 
   const clear = () => {
@@ -2104,6 +2120,7 @@ function wireDropArea(host, onMove) {
     return near ? { ...near, all } : null;
   };
   host.addEventListener('dragover', (event) => {
+    if (!on()) return;
     const spot = place(event);
     if (!spot) return;
     event.preventDefault();
@@ -2118,6 +2135,7 @@ function wireDropArea(host, onMove) {
     clear();
   });
   host.addEventListener('drop', async (event) => {
+    if (!on()) return;
     const spot = place(event);
     clear();
     if (!spot) return;
@@ -2541,6 +2559,104 @@ function renderKindFolders(named, on) {
     host.appendChild(label);
   }
 }
+
+/**
+ * もう落としてあるファイルを、後から分ける。
+ *
+ * 人のファイルを動かすので、押したらすぐ動かす形にはしない。
+ * まず一覧を出し、それを見てからもう一度押してもらう。
+ */
+const organizeState = { plan: null };
+
+function organizeHow() {
+  return { deep: $('organize-deep').checked };
+}
+
+function showOrganize(plan) {
+  organizeState.plan = plan;
+  const list = $('organize-list');
+  const note = $('organize-note');
+  list.textContent = '';
+  const moves = (plan && plan.moves) || [];
+  $('organize-run').hidden = !moves.length;
+  list.hidden = !moves.length;
+  if (plan && plan.error) {
+    note.textContent = plan.error;
+    return;
+  }
+  // 多すぎる一覧は読めない。頭の分だけ出して、残りは数で伝える
+  const show = moves.slice(0, 50);
+  for (const move of show) {
+    const row = document.createElement('li');
+    const to = document.createElement('span');
+    to.className = 'to';
+    to.textContent = ` → ${move.to}`;
+    row.textContent = move.from;
+    row.appendChild(to);
+    list.appendChild(row);
+  }
+  if (moves.length > show.length) {
+    const rest = document.createElement('li');
+    rest.textContent = `…ほか ${moves.length - show.length} 件`;
+    list.appendChild(rest);
+  }
+  const left = (plan && plan.left) || [];
+  const stay = left.length ? `。そのままにするもの ${left.length} 件` : '';
+  note.textContent = `${api.settings.organizeSummary(plan)}${stay}`;
+}
+
+async function refreshOrganizeUndo() {
+  try {
+    $('organize-undo').hidden = !(await api.settings.organizeCanUndo());
+  } catch {
+    /* 分からなければ出さない */
+  }
+}
+
+$('organize-look').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  $('organize-note').textContent = '調べています…';
+  try {
+    showOrganize(await api.settings.organizePlan(organizeHow()));
+  } catch {
+    $('organize-note').textContent = '調べられませんでした';
+  }
+  button.disabled = false;
+});
+
+$('organize-run').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  $('organize-note').textContent = '分けています…';
+  try {
+    const done = await api.settings.organizeRun(organizeHow());
+    const failed = (done && done.failed) || [];
+    const trouble = failed.length ? `。動かせなかったもの ${failed.length} 件` : '';
+    $('organize-note').textContent = `${(done && done.moved) || 0} 件を分けました${trouble}`;
+    $('organize-list').hidden = true;
+    button.hidden = true;
+    await refreshOrganizeUndo();
+  } catch {
+    $('organize-note').textContent = '分けられませんでした';
+  }
+  button.disabled = false;
+});
+
+$('organize-undo').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const back = await api.settings.organizeUndo();
+    const failed = (back && back.failed) || [];
+    const trouble = failed.length ? `。戻せなかったもの ${failed.length} 件` : '';
+    $('organize-note').textContent = `${(back && back.undone) || 0} 件を元に戻しました${trouble}`;
+  } catch {
+    $('organize-note').textContent = '元に戻せませんでした';
+  }
+  button.disabled = false;
+  await refreshOrganizeUndo();
+});
 
 /* ---------------- ダウンロードタブの札 ---------------- */
 
@@ -3740,12 +3856,18 @@ function wireBlocks(panel) {
     block.draggable = arrangeState.on;
     if (block.dataset.dragWired) continue;
     block.dataset.dragWired = '1';
-    wireDrag(block, () => blocksIn(panel).indexOf(block), async (from, to) => {
-      const known = blocksIn(panel).map((b) => b.dataset.block);
-      arrangeState.layout = api.settings.panelMoved(arrangeState.layout, panel, known, from, to);
-      await api.settings.set({ panelLayout: arrangeState.layout });
-      applyPanelLayout(panel);
-    });
+    wireDrag(
+      block,
+      () => blocksIn(panel).indexOf(block),
+      async (from, to) => {
+        const known = blocksIn(panel).map((b) => b.dataset.block);
+        arrangeState.layout = api.settings.panelMoved(arrangeState.layout, panel, known, from, to);
+        await api.settings.set({ panelLayout: arrangeState.layout });
+        applyPanelLayout(panel);
+      },
+      // 配置を押したときだけ。ふだんは掴めず、線も出ない
+      () => arrangeState.on
+    );
   }
 }
 

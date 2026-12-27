@@ -20,6 +20,7 @@ const gifClipShared = require('../shared/gif-clip');
 /* ===== GIF切り出し ここまで ===== */
 const foldering = require('../shared/foldering');
 const kinds = require('../shared/kinds');
+const organizeShared = require('../shared/organize');
 
 /**
  * レンダラーに公開する API。nodeIntegration は無効なので、
@@ -54,6 +55,12 @@ contextBridge.exposeInMainWorld('douga', {
     kinds: () => kinds.KINDS.map((k) => ({ id: k.id, name: k.name, folder: k.folder })),
     kindFolder: (id, named) => kinds.folderOf(id, named),
     kindOf: (about) => kinds.kindOf(about),
+    // もう落としてあるファイルを、後から分ける
+    organizePlan: (how) => ipcRenderer.invoke('organize:plan', how),
+    organizeRun: (how) => ipcRenderer.invoke('organize:run', how),
+    organizeUndo: () => ipcRenderer.invoke('organize:undo'),
+    organizeCanUndo: () => ipcRenderer.invoke('organize:canUndo'),
+    organizeSummary: (plan) => organizeShared.summaryFor(plan),
     // 上の帯の大きさと、上のタブの並び
     topSizes: () => topBar.SIZES,
     topSize: (all) => topBar.sizeFrom(all),
