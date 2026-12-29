@@ -44,6 +44,7 @@ const suites = [
   'tab-limit.test.js',
   'kinds.test.js',
   'organize.test.js',
+  'split.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

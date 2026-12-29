@@ -1558,3 +1558,74 @@ body.is-mini .browse-view {
   color: inherit;
   opacity: 0.75;
 }
+
+/* ---------- 画面を分けて、同時に見る ---------- */
+
+/*
+ * 映すのはタブそのもの（webview）。入れ物で包み直すと読み込みが
+ * やり直しになるので、包まずに枡を割り当てる。見出しは同じ枡に重ねる。
+ */
+.browse-view.is-split {
+  display: grid;
+  gap: 2px;
+}
+.browse-view.split-two {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: 'p1 p2';
+}
+.browse-view.split-three {
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'p1 p2' 'p1 p3';
+}
+.browse-view.split-four {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'p1 p2' 'p3 p4';
+}
+.browse-view.is-split webview {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+/* いま音を出している枠 */
+.browse-view.is-split webview.is-loud {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/*
+ * 枠の見出し。
+ * ページの上に重なるので、ふだんは薄く。触れたときだけはっきり出す
+ */
+.pane-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: start;
+  justify-self: stretch;
+  z-index: 2;
+  padding: 2px 6px;
+  background: rgba(10, 12, 18, 0.72);
+  color: #fff;
+  font-size: 11px;
+  opacity: 0.35;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.pane-tag:hover,
+.pane-tag.is-loud {
+  opacity: 1;
+}
+.pane-tag button {
+  pointer-events: auto;
+  padding: 0 6px;
+  font-size: 11px;
+}
+.pane-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

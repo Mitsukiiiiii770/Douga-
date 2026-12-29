@@ -790,6 +790,7 @@ async function loadSettings() {
   browseState.pipSkip = api.browse.pipSkip(s);
   browseState.pipMode = api.browse.pipMode(s);
   fillPipModes(browseState.pipMode);
+  fillSplit(s);
   fillPipButtons(api.browse.pipButtons(s));
   browseState.pipButtons = api.browse.pipButtons(s);
   $('tab-preview').checked = s.tabPreview !== false;
@@ -1074,6 +1075,11 @@ const browseState = {
   pipMode: 'small',
   // いまミニ窓か
   mini: false,
+  // 画面の分け方と、分けているときの音
+  splitLayout: 'one',
+  splitSound: 'focus',
+  // どの枠に何を入れているか（タブの id。空きは null）
+  panes: [],
   pipButtons: 'seek'
 };
 
@@ -1114,6 +1120,9 @@ function makeWebview(partition, url) {
   return view;
 }
 
+/** タブに付ける番号。使い回さない（閉じたタブの番号が復活すると取り違える） */
+let nextTabId = 1;
+
 function createTab({ url = null, view = null, focus = true } = {}) {
   if (!api.browse.canOpenTab(browseTabs.length, browseState.maxTabs)) return null;
 
@@ -1134,6 +1143,8 @@ function createTab({ url = null, view = null, focus = true } = {}) {
   if (!view) browseHost().appendChild(element);
 
   const tab = {
+    // 枠の割り当てに使う札。並びが変わっても指し続けられるよう、番号で持つ
+    id: nextTabId++,
     view: element,
     wcId: null,
     title: '新しいタブ',
@@ -1177,6 +1188,11 @@ function wireTab(tab) {
    */
   view.addEventListener('console-message', (event) => {
     const said = String(event.message || '');
+    // 分けているとき、枠を押したらそれを聞く枠にする
+    if (said.startsWith(api.browse.splitMark())) {
+      if (browseState.splitLayout !== 'one' && tab !== activeTab) activateTab(tab);
+      return;
+    }
     if (!said.startsWith(api.browse.pipMark())) return;
     // 「タブに戻る」は必ず前に出す。閉じただけなら、最小のときだけ戻す
     api.window.toFront({ always: said === api.browse.pipBack() });
@@ -1519,11 +1535,7 @@ function activateTab(tab) {
     tab.autoMuted = false;
     setMuted(tab, false);
   }
-  for (const other of browseTabs) {
-    other.view.hidden = other !== tab;
-    // 裏に回ったタブは、また押さえる
-    if (other !== tab) holdMedia(other);
-  }
+  applySplit();
   renderTabs();
   syncUrlBar();
   renderBrowseStatus();
@@ -1628,6 +1640,8 @@ async function initBrowse() {
     browseState.tabPreview = cfg.tabPreview !== false;
     browseState.pipSkip = api.browse.pipSkip(cfg);
     browseState.pipMode = api.browse.pipMode(cfg);
+    browseState.splitLayout = api.browse.splitLayout(cfg);
+    browseState.splitSound = api.browse.splitSound(cfg);
     browseState.pipButtons = api.browse.pipButtons(cfg);
     browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
@@ -1746,6 +1760,109 @@ function popOut() {
     .executeJavaScript(api.browse.pipScript(), true)
     .then((got) => sayInBrowse(api.browse.pipNotice(got)))
     .catch(() => sayInBrowse(api.browse.pipNotice('ng:')));
+}
+
+/**
+ * 画面を分けて、同時に見る。
+ *
+ * 映すのはタブそのもの（webview）なので、そのサイトの操作は
+ * そのまま使える。入れ物で包み直すと webview は読み込み直しになるため、
+ * 札は包まず、同じ枡に重ねて置く。
+ */
+function applySplit() {
+  const host = browseHost();
+  const layout = browseState.splitLayout;
+  const room = api.browse.splitPanes(layout);
+  host.classList.toggle('is-split', room > 1);
+  for (const one of api.browse.splitLayouts()) {
+    host.classList.toggle(`split-${one.id}`, one.id === layout && room > 1);
+  }
+
+  if (room <= 1) {
+    for (const other of browseTabs) {
+      other.view.hidden = other !== activeTab;
+      other.view.style.removeProperty('grid-area');
+      other.view.classList.remove('is-loud');
+      // 裏に回ったタブは、また押さえる
+      if (other !== activeTab) holdMedia(other);
+    }
+    renderPaneTags([]);
+    return;
+  }
+
+  const have = browseTabs.map((one) => one.id);
+  browseState.panes = api.browse.splitFill(
+    browseState.panes,
+    have,
+    activeTab ? activeTab.id : null,
+    layout
+  );
+  const panes = browseState.panes;
+  const quiet = api.browse.splitMuted(
+    panes,
+    activeTab ? activeTab.id : null,
+    browseState.splitSound
+  );
+
+  for (const tab of browseTabs) {
+    const at = panes.indexOf(tab.id);
+    tab.view.hidden = at < 0;
+    if (at < 0) {
+      tab.view.style.removeProperty('grid-area');
+      tab.view.classList.remove('is-loud');
+      holdMedia(tab);
+      continue;
+    }
+    tab.view.style.gridArea = `p${at + 1}`;
+    // どれを聞いているかが、枠を見ただけで分かるようにする
+    tab.view.classList.toggle('is-loud', tab === activeTab);
+    // 出しているものは動かす。止めたままでは並べる意味がない
+    goWaiting(tab);
+    releaseMedia(tab);
+    // 枠を押したら、こちらを選ぶ
+    if (tab.ready) run(tab, api.browse.splitScript());
+    const silent = quiet.includes(tab.id);
+    if (silent !== !!tab.autoMuted || silent) {
+      tab.autoMuted = silent;
+      setMuted(tab, silent);
+    }
+  }
+  renderPaneTags(panes);
+}
+
+/** 枠の上に出す、小さな見出し。どれを聞いているかが分かるようにする */
+function renderPaneTags(panes) {
+  const host = browseHost();
+  for (const old of [...host.querySelectorAll('.pane-tag')]) old.remove();
+  if (!panes.length) return;
+  panes.forEach((id, at) => {
+    const tab = browseTabs.find((one) => one.id === id);
+    const tag = document.createElement('div');
+    tag.className = `pane-tag${tab && tab === activeTab ? ' is-loud' : ''}`;
+    tag.style.gridArea = `p${at + 1}`;
+    const name = document.createElement('span');
+    name.className = 'pane-name';
+    name.textContent = tab ? tab.title || '新しいタブ' : '（空き）';
+    tag.appendChild(name);
+    if (tab) {
+      const pick = document.createElement('button');
+      pick.className = 'ghost small';
+      pick.textContent = tab === activeTab ? '♪' : '♪にする';
+      pick.title = 'この枠の音を出す';
+      pick.addEventListener('click', () => activateTab(tab));
+      tag.appendChild(pick);
+    }
+    host.appendChild(tag);
+  });
+}
+
+/** 分け方を変える */
+async function setSplit(layout) {
+  browseState.splitLayout = api.browse.splitLayout({ splitLayout: layout });
+  $('split-layout').value = browseState.splitLayout;
+  applySplit();
+  renderTabs();
+  await api.settings.set({ splitLayout: browseState.splitLayout });
 }
 
 /**
@@ -2347,6 +2464,7 @@ $('browse-star').addEventListener('click', async () => {
 
 $('browse-pip').addEventListener('click', popOut);
 $('mini-exit').addEventListener('click', () => setMini(false));
+$('split-layout').addEventListener('change', (event) => setSplit(event.target.value));
 $('browse-marks').addEventListener('click', () => openBrowsePanel('bookmarks'));
 $('browse-hist').addEventListener('click', () => openBrowsePanel('history'));
 $('browse-panel-close').addEventListener('click', closeBrowsePanel);
@@ -3990,6 +4108,25 @@ $('tab-preview').addEventListener('change', async (event) => {
 });
 
 /** 普通の小窓にしたときの、左右のボタンの使い道を選ぶ欄を埋める */
+function fillSplit(saved) {
+  browseState.splitLayout = api.browse.splitLayout(saved);
+  browseState.splitSound = api.browse.splitSound(saved);
+  const put = (id, list, value) => {
+    const select = $(id);
+    if (select.children.length === 0) {
+      for (const one of list) {
+        const option = document.createElement('option');
+        option.value = one.id;
+        option.textContent = one.name;
+        select.appendChild(option);
+      }
+    }
+    select.value = value;
+  };
+  put('split-layout', api.browse.splitLayouts(), browseState.splitLayout);
+  put('split-sound', api.browse.splitSounds(), browseState.splitSound);
+}
+
 function fillPipModes(current) {
   const select = $('pip-mode');
   if (select.children.length === 0) {
@@ -4019,6 +4156,13 @@ function fillPipButtons(current) {
 $('pip-buttons').addEventListener('change', async (event) => {
   browseState.pipButtons = event.target.value;
   await api.settings.set({ pipButtons: event.target.value });
+});
+
+$('split-sound').addEventListener('change', async (event) => {
+  browseState.splitSound = api.browse.splitSound({ splitSound: event.target.value });
+  event.target.value = browseState.splitSound;
+  applySplit();
+  await api.settings.set({ splitSound: browseState.splitSound });
 });
 
 $('pip-mode').addEventListener('change', async (event) => {

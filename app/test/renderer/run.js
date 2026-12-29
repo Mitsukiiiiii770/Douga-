@@ -331,6 +331,68 @@ check(
 check('切れる', offUi && offUi.saved.sortByKind === false, offUi && offUi.saved);
 check('切ると名前の欄も引っ込む', offUi && offUi.shown === false, offUi);
 
+group('画面を分けて、同時に見る');
+/*
+ * 配信は「同時に 2 つ走っている」見方をする。タブを行き来すると
+ * 見ていないほうが止まるので、並べて出せるようにした。
+ * 本当に 4 枚とも映っていて、音が 1 つだけ鳴っているかを見る。
+ */
+const splitLook =
+  '(async () => {' +
+  '  const wait = (ms) => new Promise((r) => setTimeout(r, ms));' +
+  '  await wait(300);' +
+  '  const panes = browseTabs.map((t) => ({' +
+  '    shown: t.view.hidden === false,' +
+  '    cell: t.view.style.gridArea || null,' +
+  '    muted: t.view.isAudioMuted(),' +
+  "    loud: t.view.classList.contains('is-loud')" +
+  '  }));' +
+  '  return JSON.stringify({ panes,' +
+  "    split: browseHost().classList.contains('is-split')," +
+  "    four: browseHost().classList.contains('split-four')," +
+  "    tags: document.querySelectorAll('.pane-tag').length });" +
+  '})()';
+const fourUp = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 0, splitLayout: 'four', backgroundTabs: 'muted' },
+  session: {
+    tabs: [
+      { url: 'about:blank#a' },
+      { url: 'about:blank#b' },
+      { url: 'about:blank#c' },
+      { url: 'about:blank#d' }
+    ],
+    activeIndex: 0
+  },
+  extra: splitLook,
+  steps: [
+    'null',
+    // 2 枚目を選ぶ。音がそちらへ移る
+    'activateTab(browseTabs[1])',
+    // 全部鳴らす設定に変える
+    "(() => { const s = document.getElementById('split-sound');" +
+    " s.value = 'all'; s.dispatchEvent(new Event('change')); })()",
+    // 分けるのをやめる
+    "(() => { const s = document.getElementById('split-layout');" +
+    " s.value = 'one'; s.dispatchEvent(new Event('change')); })()"
+  ]
+});
+const [four, moved, allLoud, backToOne] = fourUp.step || [];
+const shownIn = (got) => ((got && got.panes) || []).filter((p) => p.shown).length;
+const quietIn = (got) => ((got && got.panes) || []).filter((p) => p.shown && p.muted).length;
+check('4 枚とも映る', shownIn(four) === 4, four);
+check('枠に割り当てられる', (four && four.panes || []).every((p) => !!p.cell), four);
+check('4 分割の形になる', four && four.four === true, four);
+check('枠の見出しが 4 つ出る', four && four.tags === 4, four);
+check('鳴るのは 1 つだけ', quietIn(four) === 3, four);
+check('鳴っているのは選んでいる枠', four && four.panes[0].muted === false, four);
+check('どれを聞いているかが見て分かる', four && four.panes[0].loud === true, four);
+check('選び直すと音が移る', moved && moved.panes[1].muted === false, moved);
+check('前のものは黙る', moved && moved.panes[0].muted === true, moved);
+check('印も移る', moved && moved.panes[1].loud === true && moved.panes[0].loud === false, moved);
+check('全部鳴らす設定にすると、全部鳴る', quietIn(allLoud) === 0, allLoud);
+check('分けるのをやめたら 1 枚だけ', shownIn(backToOne) === 1, backToOne);
+check('分けた形も外れる', backToOne && backToOne.split === false, backToOne);
+
 group('もう落としてあるファイルを、後から分ける');
 /*
  * 人のファイルを動かすので、押したらすぐ動かす形にはしない。

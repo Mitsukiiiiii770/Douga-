@@ -11,6 +11,7 @@ const tabLimit = require('../shared/tab-limit');
 const pageSummary = require('../shared/page-summary');
 const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
+const split = require('../shared/split');
 const topBar = require('../shared/top-bar');
 const panelLayout = require('../shared/panel-layout');
 const dropSpot = require('../shared/drop-spot');
@@ -189,6 +190,16 @@ contextBridge.exposeInMainWorld('douga', {
     pipControls: (seconds, buttons) => pip.controlScript(seconds, buttons),
     pipButtonModes: () => pip.BUTTON_MODES,
     pipButtons: (all) => pip.buttonsFrom(all),
+    // 画面を分けて、同時に見る
+    splitLayouts: () => split.LAYOUTS,
+    splitLayout: (settings) => split.layoutFrom(settings),
+    splitSounds: () => split.SOUNDS,
+    splitSound: (settings) => split.soundFrom(settings),
+    splitPanes: (layout) => split.panesOf(layout),
+    splitFill: (panes, have, focus, layout) => split.fill(panes, have, focus, layout),
+    splitMuted: (panes, focus, sound) => split.mutedIn(panes, focus, sound),
+    splitMark: () => split.MARK,
+    splitScript: () => split.focusScript(),
     pipModes: () => pip.MODES,
     pipMode: (settings) => pip.modeFrom(settings),
     pipMark: () => pip.MARK,

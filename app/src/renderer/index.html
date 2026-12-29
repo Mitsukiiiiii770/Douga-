@@ -214,6 +214,8 @@
           >
             浮かせる
           </button>
+          <!-- 画面を分けて、配信を同時に見る -->
+          <select id="split-layout" class="ghost small" title="画面の分け方"></select>
           <button id="browse-marks" class="ghost small" title="ブックマーク一覧">BM</button>
           <button id="browse-hist" class="ghost small" title="履歴 (Ctrl+H)">履歴</button>
           <button
@@ -448,6 +450,14 @@
           <label class="field">
             <span>裏で開いたタブ</span>
             <select id="background-tabs"></select>
+          </label>
+          <label class="field">
+            <span>画面を分けているときの音</span>
+            <select id="split-sound"></select>
+            <small class="muted">
+              配信を並べて見るとき、全部鳴ると何を言っているか分からなくなります。
+              既定は「選んでいる 1 つだけ」。枠を押すか、枠の見出しの ♪ で切り替えます
+            </small>
           </label>
           <label class="field">
             <span>「浮かせる」を押したとき</span>
