@@ -45,6 +45,7 @@ const suites = [
   'kinds.test.js',
   'organize.test.js',
   'split.test.js',
+  'page-videos.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

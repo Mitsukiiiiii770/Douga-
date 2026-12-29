@@ -223,6 +223,9 @@
             class="ghost small"
             title="生配信のコメントを映像の上に流す"
           >弾幕</button>
+          <button id="browse-pick" class="ghost small" title="ページの中の動画を数え上げて、選んでまとめて入れる">
+            ページの動画
+          </button>
           <button id="browse-capture" class="primary">この動画を取り込む</button>
         </div>
         <!--
@@ -283,6 +286,23 @@
             src="about:blank"
             allowpopups
           ></webview>
+          <!--
+            ページの中の動画を数え上げて、選んでまとめてキューに入れる。
+            ページに重ねて出す（どの動画の話かは、後ろの画面を見れば分かる）
+          -->
+          <div class="pick-sheet" id="pick-sheet" hidden>
+            <div class="pick-head">
+              <strong>ページの動画</strong>
+              <span class="muted" id="pick-note"></span>
+              <button id="pick-close" class="ghost small" title="閉じる">×</button>
+            </div>
+            <div class="pick-tools">
+              <button id="pick-all" class="ghost small">全部選ぶ</button>
+              <button id="pick-none" class="ghost small">選びなおす</button>
+              <button id="pick-add" class="primary small">選んだものをキューに入れる</button>
+            </div>
+            <ul class="pick-list" id="pick-list"></ul>
+          </div>
         </div>
       </section>
 

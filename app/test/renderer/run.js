@@ -393,6 +393,83 @@ check('全部鳴らす設定にすると、全部鳴る', quietIn(allLoud) === 0
 check('分けるのをやめたら 1 枚だけ', shownIn(backToOne) === 1, backToOne);
 check('分けた形も外れる', backToOne && backToOne.split === false, backToOne);
 
+group('ページの中の動画を選んで、まとめて入れる');
+/*
+ * 一覧ページで 1 本ずつ「取り込む」を押していては日が暮れる。
+ * 実物のページを読ませて、何を拾い、何を拾わないかを見る。
+ */
+const pickLook =
+  '(() => {' +
+  "  const rows = [...document.querySelectorAll('#pick-list li')].map((li) => ({" +
+  "    name: li.querySelector('.pick-name span').textContent," +
+  "    url: li.querySelector('.pick-name span').title," +
+  "    tag: li.querySelector('.tag').textContent," +
+  "    on: li.querySelector('input').checked" +
+  '  }));' +
+  '  return JSON.stringify({ rows,' +
+  "    open: document.getElementById('pick-sheet').hidden === false," +
+  "    note: document.getElementById('pick-note').textContent," +
+  "    added: window.dougaProbe.calls('job:add').map((c) => c.arg) });" +
+  '})()';
+/*
+ * ページは about:blank に流し込み、base だけ https にする。
+ * file:// のままだと、中のリンクも file:// になってしまう
+ * （数え上げは http(s) しか拾わない。落とせない行き先を並べても仕方がない）。
+ */
+const listPage = require('fs').readFileSync(
+  require('path').join(__dirname, '..', 'fixtures', 'list-page.html'),
+  'utf8'
+);
+const picked = openCase({
+  settings: { restoreTabs: false, maxBrowseTabs: 0, browseHomePage: 'about:blank' },
+  session: null,
+  extra: pickLook,
+  steps: [
+    // ページを流し込んでから数え上げる
+    '(async () => {' +
+    '  const page = ' + JSON.stringify(listPage.replace('<head>', '<head><base href="https://example.com/list">')) + ';' +
+    '  await browseView().executeJavaScript(' +
+    '    "document.open(); document.write(" + JSON.stringify(page) + "); document.close(); 1"' +
+    '  );' +
+    '  await new Promise((r) => setTimeout(r, 300));' +
+    '  await lookForVideos(); })()',
+    // 2 つめを外す
+    "(() => { const box = document.querySelectorAll('#pick-list li input')[1];" +
+    " box.checked = false; box.dispatchEvent(new Event('change')); })()",
+    // 選んだ分を入れる
+    'addPickedVideos()'
+  ]
+});
+const [pickLookAt, pickDropped, queued] = picked.step || [];
+const rowsOf = (got) => (got && got.rows) || [];
+const urlsOf = (got) => rowsOf(got).map((r) => r.url);
+check('札が開く', pickLookAt && pickLookAt.open === true, pickLookAt);
+check('名乗っている動画を拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/watch/named')), urlsOf(pickLookAt));
+check('そこにある動画も拾う', urlsOf(pickLookAt).some((u) => u.endsWith('tiny-video-sound.mp4')), urlsOf(pickLookAt));
+check('絵と長さの並んだリンクを拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/watch/one')), urlsOf(pickLookAt));
+check('長いものも拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/watch/two')), urlsOf(pickLookAt));
+check('長さを出す', rowsOf(pickLookAt).some((r) => r.tag === '12:34'), rowsOf(pickLookAt));
+check('同じ行き先は一度だけ', urlsOf(pickLookAt).filter((u) => u.endsWith('/watch/one')).length === 1, urlsOf(pickLookAt));
+check('ただの文字リンクは拾わない', !urlsOf(pickLookAt).some((u) => u.endsWith('/about')), urlsOf(pickLookAt));
+check('長さの無い絵のリンクも拾わない', !urlsOf(pickLookAt).some((u) => u.endsWith('/help')), urlsOf(pickLookAt));
+check('javascript: は拾わない', !urlsOf(pickLookAt).some((u) => u.startsWith('javascript')), urlsOf(pickLookAt));
+check('初めは全部選んである', rowsOf(pickLookAt).every((r) => r.on), rowsOf(pickLookAt));
+check('件数を出す', (pickLookAt && pickLookAt.note || '').includes('件'), pickLookAt);
+check('外したものは選ばれない', rowsOf(pickDropped)[1] && rowsOf(pickDropped)[1].on === false, rowsOf(pickDropped));
+check('外した分だけ数が減る', (pickDropped && pickDropped.note || '').includes('を選んでいます'), pickDropped);
+check(
+  '選んだ分だけキューに入る',
+  (queued && queued.added || []).length === rowsOf(pickLookAt).length - 1,
+  (queued && queued.added || []).length
+);
+check(
+  '外したものは入っていない',
+  !(queued && queued.added || []).some((one) => one.url === rowsOf(pickLookAt)[1].url),
+  queued && queued.added
+);
+check('どこから来たかを渡す', ((queued && queued.added || [])[0] || {}).headers !== undefined, queued && queued.added);
+check('入れたら札を閉じる', queued && queued.open === false, queued);
+
 group('枠の大きさを変える');
 /*
  * 境目をつまんで引く。ページの上を指が通るので、透明な板を

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>動画が並んだページ</title>
+  </head>
+  <body>
+    <h1>動画が並んだページ</h1>
+
+    <!-- 1. ページ自身が「これは動画です」と名乗っているもの -->
+    <div itemscope itemtype="https://schema.org/VideoObject">
+      <span itemprop="name">名乗っている動画</span>
+      <a itemprop="url" href="/watch/named">見る</a>
+    </div>
+
+    <!-- 2. いまそこにある video。src があるので落とせる -->
+    <video id="here" src="tiny-video-sound.mp4" poster="https://example.com/p.jpg" title="ここの動画"></video>
+
+    <!-- 3. 絵と長さの並んだリンク（一覧ページの札） -->
+    <ul>
+      <li>
+        <a href="/watch/one"><img src="https://example.com/1.jpg" alt="ひとつめ" /><span>12:34</span></a>
+      </li>
+      <li>
+        <a href="/watch/two"><img src="https://example.com/2.jpg" alt="ふたつめ" /><span>1:02:03</span></a>
+      </li>
+      <li>
+        <!-- 同じ行き先がもう一度。重なりは落とす -->
+        <a href="/watch/one"><img src="https://example.com/1.jpg" alt="ひとつめ（再）" /><span>12:34</span></a>
+      </li>
+    </ul>
+
+    <!-- 4. 拾ってはいけないもの -->
+    <a href="/about">会社について</a>
+    <a href="/help"><img src="https://example.com/h.jpg" alt="助け" />使い方</a>
+    <a href="javascript:void(0)"><img src="https://example.com/x.jpg" alt="罠" />9:99</a>
+  </body>
+</html>

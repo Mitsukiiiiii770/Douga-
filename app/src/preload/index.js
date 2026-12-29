@@ -12,6 +12,7 @@ const pageSummary = require('../shared/page-summary');
 const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
 const split = require('../shared/split');
+const pageVideos = require('../shared/page-videos');
 const topBar = require('../shared/top-bar');
 const panelLayout = require('../shared/panel-layout');
 const dropSpot = require('../shared/drop-spot');
@@ -213,11 +214,19 @@ contextBridge.exposeInMainWorld('douga', {
     holdScript: () => mediaHold.HOLD,
     releaseScript: () => mediaHold.RELEASE,
     cleanSummary: (raw) => pageSummary.clean(raw),
+    // ページの書いた絵の住所。画面側は file:// なので https だけ受ける
+    safeImage: (url) => pageSummary.safeImage(url),
     onShortcut: listen('browse:shortcut'),
     onMenu: listen('browse:menu'),
     // 画面側にフォーカスがあるときは、こちらで判定する
     shortcutFor: (event) => shortcutsShared.fromDom(event),
     cookies: (urls) => ipcRenderer.invoke('browse:cookies', urls),
+    cookieFile: (urls) => ipcRenderer.invoke('browse:cookieFile', urls),
+    // ページの中の動画を数え上げて、選んでまとめて入れる
+    videoScript: () => pageVideos.collectScript(),
+    videoMerge: (found, candidates) => pageVideos.merge(found, candidates),
+    videoSummary: (list, picked) => pageVideos.summaryOf(list, picked),
+    videoHow: (how) => pageVideos.howName(how),
     clearData: () => ipcRenderer.invoke('browse:clearData'),
     onUpdate: listen('browse:update'),
     onDownload: listen('browse:download'),

@@ -593,6 +593,8 @@ input[type="number"] {
 
 .browse-view {
   flex: 1;
+  /* 上に重ねて出すもの（ページの動画を選ぶ札、枠のつまみ）の拠り所 */
+  position: relative;
   margin-top: 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1670,6 +1672,81 @@ body.is-mini .browse-view {
 }
 .pane-name {
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- ページの中の動画を選ぶ ---------- */
+
+/*
+ * ページに重ねて出す。どの動画の話かは、後ろの画面を見れば分かる。
+ * 画面の右側だけを覆い、左は見えたままにしておく。
+ */
+.pick-sheet {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  bottom: 10px;
+  width: min(420px, 46vw);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel, #11131a);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.pick-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pick-head .muted {
+  flex: 1;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pick-list {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.pick-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.pick-name img {
+  width: 64px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #000;
+  flex: none;
+}
+.pick-name span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

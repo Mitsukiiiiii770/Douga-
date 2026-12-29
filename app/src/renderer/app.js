@@ -3416,6 +3416,132 @@ async function captureCurrentTab() {
 
 $('browse-capture').addEventListener('click', captureCurrentTab);
 
+/* ---------------- ページの中の動画を選んで、まとめて入れる ---------------- */
+
+/**
+ * 1 本ずつ「取り込む」を押していては、一覧ページで日が暮れる。
+ * ページが動画だと名乗っているものを数え上げ、選んだ分だけ入れる。
+ *
+ * 当てずっぽうで全部のリンクを並べたりはしない。見付からなければ
+ * 「見付かりませんでした」と出すだけ。
+ */
+const pickState = { items: [], picked: new Set() };
+
+async function lookForVideos() {
+  const view = browseView();
+  if (!view || !activeTab) return;
+  const button = $('browse-pick');
+  button.disabled = true;
+  try {
+    let found = { items: [] };
+    try {
+      found = await view.executeJavaScript(api.browse.videoScript());
+    } catch {
+      /* 読めないページもある。見つけた配信 URL だけで並べる */
+    }
+    pickState.items = api.browse.videoMerge((found && found.items) || [], activeTab.candidates);
+    // 初めは全部選んでおく。要らないものを外すほうが速い
+    pickState.picked = new Set(pickState.items.map((one) => one.url));
+    renderPickList();
+    $('pick-sheet').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderPickList() {
+  const list = $('pick-list');
+  list.innerHTML = '';
+  for (const item of pickState.items) {
+    const li = document.createElement('li');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = pickState.picked.has(item.url);
+    box.addEventListener('change', () => {
+      if (box.checked) pickState.picked.add(item.url);
+      else pickState.picked.delete(item.url);
+      syncPickNote();
+    });
+    const label = document.createElement('label');
+    label.className = 'pick-name';
+    const thumb = api.browse.safeImage(item.thumb);
+    if (thumb) {
+      const img = document.createElement('img');
+      img.src = thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      // 読めない絵は、割れた印を出さずに引っ込める
+      img.addEventListener('error', () => img.remove());
+      label.appendChild(img);
+    }
+    const said = document.createElement('span');
+    said.textContent = item.title;
+    said.title = item.url;
+    label.appendChild(said);
+    label.addEventListener('click', () => {
+      box.checked = !box.checked;
+      box.dispatchEvent(new Event('change'));
+    });
+    const how = document.createElement('span');
+    how.className = 'tag';
+    how.textContent = item.time || api.browse.videoHow(item.how);
+    li.append(box, label, how);
+    list.appendChild(li);
+  }
+  syncPickNote();
+}
+
+function syncPickNote() {
+  $('pick-note').textContent = api.browse.videoSummary(pickState.items, [...pickState.picked]);
+  $('pick-add').disabled = pickState.picked.size === 0;
+}
+
+async function addPickedVideos() {
+  const chosen = pickState.items.filter((one) => pickState.picked.has(one.url));
+  if (!chosen.length) return;
+  const button = $('pick-add');
+  button.disabled = true;
+  try {
+    const view = browseView();
+    const pageUrl = view ? view.getURL() : '';
+    // 何件でも同じ Cookie を使い回す。1 件ずつ書き出す必要はない
+    let cookieFile = null;
+    try {
+      cookieFile = await api.browse.cookieFile([pageUrl, ...chosen.map((one) => one.url)]);
+    } catch {
+      /* Cookie が無くても、公開されているものは落とせる */
+    }
+    for (const one of chosen) {
+      await api.jobs.add({
+        url: one.url,
+        title: one.title,
+        mode: 'best',
+        qualityLabel: '最高画質',
+        headers: { referer: pageUrl, userAgent: navigator.userAgent },
+        cookieFile
+      });
+    }
+    $('pick-sheet').hidden = true;
+    showTab('queue');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('browse-pick').addEventListener('click', lookForVideos);
+$('pick-close').addEventListener('click', () => {
+  $('pick-sheet').hidden = true;
+});
+$('pick-all').addEventListener('click', () => {
+  pickState.picked = new Set(pickState.items.map((one) => one.url));
+  renderPickList();
+});
+$('pick-none').addEventListener('click', () => {
+  pickState.picked = new Set();
+  renderPickList();
+});
+$('pick-add').addEventListener('click', addPickedVideos);
+
 /* ---------------- 更新で変わった点 ---------------- */
 
 /**

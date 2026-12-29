@@ -504,6 +504,19 @@ ipcMain.handle('browse:setPage', (_event, { id, url, title } = {}) => {
   return browse.state(id);
 });
 ipcMain.handle('browse:cookies', (_event, urls) => browse.cookiesFor(urls || []));
+/**
+ * まとめてキューに入れるときに使う Cookie。
+ *
+ * 解析を通さずに何件も入れるので、ここで一度だけ書き出して使い回す。
+ * 自分のブラウザで入ったログインなので、受け取りの可否を問う相手はいない。
+ */
+ipcMain.handle('browse:cookieFile', async (_event, urls) => {
+  const list = await browse.cookiesFor(urls || []);
+  if (!cookies.shouldUse({ cookieSource: 'browser', acceptCookies: settings.get().acceptCookies })) {
+    return null;
+  }
+  return cookies.write(list);
+});
 ipcMain.handle('browse:clearData', () => browse.clearData());
 
 /* ---------------- ログイン情報 ---------------- */
