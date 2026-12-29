@@ -1,7 +1,7 @@
 'use strict';
 
 const { EventEmitter } = require('events');
-const { session } = require('electron');
+const { session, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const detect = require('../shared/detect');
@@ -99,6 +99,24 @@ class Browser extends EventEmitter {
 
   partition() {
     return PARTITION;
+  }
+
+  /**
+   * 住所を 1 つ落とす。
+   *
+   * ページを開いているタブに頼む。そのほうが Cookie も Referer も
+   * ページと同じものが付き、絵や資料を「ページから直に来た」ものとして
+   * 受け取ってもらえる。保存先の振り分けは will-download が引き受ける。
+   */
+  fetchFile(wcId, url) {
+    if (!url || !/^https?:/i.test(String(url))) return false;
+    const contents = wcId == null ? null : webContents.fromId(wcId);
+    if (contents && !contents.isDestroyed()) {
+      contents.downloadURL(url);
+      return true;
+    }
+    this.browseSession().downloadURL(url);
+    return true;
   }
 
   browseSession() {

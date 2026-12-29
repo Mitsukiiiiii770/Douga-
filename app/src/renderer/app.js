@@ -3425,7 +3425,7 @@ $('browse-capture').addEventListener('click', captureCurrentTab);
  * 当てずっぽうで全部のリンクを並べたりはしない。見付からなければ
  * 「見付かりませんでした」と出すだけ。
  */
-const pickState = { items: [], picked: new Set() };
+const pickState = { items: [], picked: new Set(), show: [] };
 
 async function lookForVideos() {
   const view = browseView();
@@ -3433,15 +3433,26 @@ async function lookForVideos() {
   const button = $('browse-pick');
   button.disabled = true;
   try {
-    let found = { items: [] };
-    try {
-      found = await view.executeJavaScript(api.browse.videoScript());
-    } catch {
-      /* 読めないページもある。見つけた配信 URL だけで並べる */
-    }
-    pickState.items = api.browse.videoMerge((found && found.items) || [], activeTab.candidates);
+    const ask = async (code) => {
+      try {
+        const got = await view.executeJavaScript(code);
+        return (got && got.items) || [];
+      } catch {
+        // 読めないページもある。読めた分だけで並べる
+        return [];
+      }
+    };
+    // 動画探しと、ページにあるもの全部。前者は拡張子では分からないものを拾う
+    const videos = api.browse.videoMerge(
+      await ask(api.browse.videoScript()),
+      activeTab.candidates
+    );
+    const assets = await ask(api.browse.assetScript());
+    pickState.items = api.browse.assetMerge(videos, assets);
+    pickState.show = [];
     // 初めは全部選んでおく。要らないものを外すほうが速い
     pickState.picked = new Set(pickState.items.map((one) => one.url));
+    renderPickKinds();
     renderPickList();
     $('pick-sheet').hidden = false;
   } finally {
@@ -3449,10 +3460,38 @@ async function lookForVideos() {
   }
 }
 
+/** 種類で絞る札。押した種類だけを出す（何も押していなければ全部） */
+function renderPickKinds() {
+  const host = $('pick-kinds');
+  host.innerHTML = '';
+  const counts = api.browse.assetCounts(pickState.items);
+  for (const kind of api.settings.kinds()) {
+    const got = counts[kind.id] || 0;
+    if (!got) continue;
+    const button = document.createElement('button');
+    const on = pickState.show.includes(kind.id);
+    button.className = `ghost small${on ? ' is-on' : ''}`;
+    button.textContent = `${kind.name} ${got}`;
+    button.addEventListener('click', () => {
+      pickState.show = on
+        ? pickState.show.filter((id) => id !== kind.id)
+        : [...pickState.show, kind.id];
+      renderPickKinds();
+      renderPickList();
+    });
+    host.appendChild(button);
+  }
+}
+
+/** いま出している分（絞り込みを通したもの） */
+function pickShown() {
+  return api.browse.assetOnly(pickState.items, pickState.show);
+}
+
 function renderPickList() {
   const list = $('pick-list');
   list.innerHTML = '';
-  for (const item of pickState.items) {
+  for (const item of pickShown()) {
     const li = document.createElement('li');
     const box = document.createElement('input');
     box.type = 'checkbox';
@@ -3484,7 +3523,8 @@ function renderPickList() {
     });
     const how = document.createElement('span');
     how.className = 'tag';
-    how.textContent = item.time || api.browse.videoHow(item.how);
+    how.textContent = item.time || api.settings.kindName(item.kind);
+    how.title = item.where === 'queue' ? 'キューに入れて解析します' : '保存先にそのまま落とします';
     li.append(box, label, how);
     list.appendChild(li);
   }
@@ -3492,8 +3532,9 @@ function renderPickList() {
 }
 
 function syncPickNote() {
-  $('pick-note').textContent = api.browse.videoSummary(pickState.items, [...pickState.picked]);
-  $('pick-add').disabled = pickState.picked.size === 0;
+  const chosen = pickState.items.filter((one) => pickState.picked.has(one.url));
+  $('pick-note').textContent = api.browse.assetSummary(pickState.items, chosen);
+  $('pick-add').disabled = chosen.length === 0;
 }
 
 async function addPickedVideos() {
@@ -3504,25 +3545,34 @@ async function addPickedVideos() {
   try {
     const view = browseView();
     const pageUrl = view ? view.getURL() : '';
-    // 何件でも同じ Cookie を使い回す。1 件ずつ書き出す必要はない
-    let cookieFile = null;
-    try {
-      cookieFile = await api.browse.cookieFile([pageUrl, ...chosen.map((one) => one.url)]);
-    } catch {
-      /* Cookie が無くても、公開されているものは落とせる */
+    const toQueue = chosen.filter((one) => api.browse.assetToQueue(one));
+    const toFile = chosen.filter((one) => !api.browse.assetToQueue(one));
+
+    if (toQueue.length) {
+      // 何件でも同じ Cookie を使い回す。1 件ずつ書き出す必要はない
+      let cookieFile = null;
+      try {
+        cookieFile = await api.browse.cookieFile([pageUrl, ...toQueue.map((one) => one.url)]);
+      } catch {
+        /* Cookie が無くても、公開されているものは落とせる */
+      }
+      for (const one of toQueue) {
+        await api.jobs.add({
+          url: one.url,
+          title: one.title,
+          mode: 'best',
+          qualityLabel: '最高画質',
+          headers: { referer: pageUrl, userAgent: navigator.userAgent },
+          cookieFile
+        });
+      }
     }
-    for (const one of chosen) {
-      await api.jobs.add({
-        url: one.url,
-        title: one.title,
-        mode: 'best',
-        qualityLabel: '最高画質',
-        headers: { referer: pageUrl, userAgent: navigator.userAgent },
-        cookieFile
-      });
+    // 絵や資料は解析するものが無い。ページと同じ立場でそのまま落とす
+    for (const one of toFile) {
+      await api.browse.fetch(activeTab ? activeTab.wcId : null, one.url);
     }
     $('pick-sheet').hidden = true;
-    showTab('queue');
+    if (toQueue.length) showTab('queue');
   } finally {
     button.disabled = false;
   }
@@ -3533,11 +3583,12 @@ $('pick-close').addEventListener('click', () => {
   $('pick-sheet').hidden = true;
 });
 $('pick-all').addEventListener('click', () => {
-  pickState.picked = new Set(pickState.items.map((one) => one.url));
+  // 出している分（絞り込みを通したもの）だけを選ぶ
+  for (const one of pickShown()) pickState.picked.add(one.url);
   renderPickList();
 });
 $('pick-none').addEventListener('click', () => {
-  pickState.picked = new Set();
+  for (const one of pickShown()) pickState.picked.delete(one.url);
   renderPickList();
 });
 $('pick-add').addEventListener('click', addPickedVideos);

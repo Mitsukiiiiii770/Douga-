@@ -517,6 +517,9 @@ ipcMain.handle('browse:cookieFile', async (_event, urls) => {
   }
   return cookies.write(list);
 });
+// ページにあるものを、そのまま保存する（絵・資料・書庫）。
+// 振り分けは will-download が引き受けるので、ここでは頼むだけ
+ipcMain.handle('browse:fetch', (_event, { wcId, url } = {}) => browse.fetchFile(wcId, url));
 ipcMain.handle('browse:clearData', () => browse.clearData());
 
 /* ---------------- ログイン情報 ---------------- */

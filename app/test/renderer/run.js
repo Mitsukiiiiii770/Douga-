@@ -393,7 +393,7 @@ check('全部鳴らす設定にすると、全部鳴る', quietIn(allLoud) === 0
 check('分けるのをやめたら 1 枚だけ', shownIn(backToOne) === 1, backToOne);
 check('分けた形も外れる', backToOne && backToOne.split === false, backToOne);
 
-group('ページの中の動画を選んで、まとめて入れる');
+group('ページから集めて、まとめて落とす');
 /*
  * 一覧ページで 1 本ずつ「取り込む」を押していては日が暮れる。
  * 実物のページを読ませて、何を拾い、何を拾わないかを見る。
@@ -409,7 +409,10 @@ const pickLook =
   '  return JSON.stringify({ rows,' +
   "    open: document.getElementById('pick-sheet').hidden === false," +
   "    note: document.getElementById('pick-note').textContent," +
-  "    added: window.dougaProbe.calls('job:add').map((c) => c.arg) });" +
+  "    added: window.dougaProbe.calls('job:add').map((c) => c.arg)," +
+  "    fetched: window.dougaProbe.calls('browse:fetch').map((c) => c.arg)," +
+  "    kinds: [...document.querySelectorAll('#pick-kinds button')]" +
+  "      .map((b) => b.textContent.replace(/ \\d+$/, '')) });" +
   '})()';
 /*
  * ページは about:blank に流し込み、base だけ https にする。
@@ -458,9 +461,10 @@ check('件数を出す', (pickLookAt && pickLookAt.note || '').includes('件'), 
 check('外したものは選ばれない', rowsOf(pickDropped)[1] && rowsOf(pickDropped)[1].on === false, rowsOf(pickDropped));
 check('外した分だけ数が減る', (pickDropped && pickDropped.note || '').includes('を選んでいます'), pickDropped);
 check(
-  '選んだ分だけキューに入る',
-  (queued && queued.added || []).length === rowsOf(pickLookAt).length - 1,
-  (queued && queued.added || []).length
+  '選んだ分だけ落とす',
+  ((queued && queued.added) || []).length + ((queued && queued.fetched) || []).length ===
+    rowsOf(pickLookAt).length - 1,
+  [((queued && queued.added) || []).length, ((queued && queued.fetched) || []).length]
 );
 check(
   '外したものは入っていない',
@@ -469,6 +473,37 @@ check(
 );
 check('どこから来たかを渡す', ((queued && queued.added || [])[0] || {}).headers !== undefined, queued && queued.added);
 check('入れたら札を閉じる', queued && queued.open === false, queued);
+check('絵も拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/big.jpg')), urlsOf(pickLookAt));
+check('srcset はいちばん大きいものを選ぶ', !urlsOf(pickLookAt).some((u) => u.endsWith('/small.jpg')), urlsOf(pickLookAt));
+check('資料も拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/doc/manual.pdf')), urlsOf(pickLookAt));
+check('書庫も拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/pack/all.zip')), urlsOf(pickLookAt));
+check('音も拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/song.mp3')), urlsOf(pickLookAt));
+check('背景の絵も拾う', urlsOf(pickLookAt).some((u) => u.endsWith('/back.png')), urlsOf(pickLookAt));
+check(
+  '種類の札が出る',
+  (pickLookAt && pickLookAt.kinds || []).includes('画像'),
+  pickLookAt && pickLookAt.kinds
+);
+check(
+  '行き先の内訳を出す',
+  (pickLookAt && pickLookAt.note || '').includes('保存先へ'),
+  pickLookAt && pickLookAt.note
+);
+check(
+  '絵や資料はキューではなく、そのまま落とす',
+  (queued && queued.fetched || []).some((one) => one.url.endsWith('/doc/manual.pdf')),
+  queued && queued.fetched
+);
+check(
+  '動画はキューへ入れる',
+  (queued && queued.added || []).some((one) => one.url.endsWith('/watch/named')),
+  queued && queued.added
+);
+check(
+  '絵をキューに入れたりしない',
+  !(queued && queued.added || []).some((one) => one.url.endsWith('/big.jpg')),
+  queued && queued.added
+);
 
 group('枠の大きさを変える');
 /*

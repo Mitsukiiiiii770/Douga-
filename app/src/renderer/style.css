@@ -1751,3 +1751,13 @@ body.is-mini .browse-view {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pick-kinds {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pick-kinds button.is-on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}

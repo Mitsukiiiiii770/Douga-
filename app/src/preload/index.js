@@ -13,6 +13,7 @@ const mediaHold = require('../shared/media-hold');
 const pip = require('../shared/pip');
 const split = require('../shared/split');
 const pageVideos = require('../shared/page-videos');
+const pageAssets = require('../shared/page-assets');
 const topBar = require('../shared/top-bar');
 const panelLayout = require('../shared/panel-layout');
 const dropSpot = require('../shared/drop-spot');
@@ -55,6 +56,7 @@ contextBridge.exposeInMainWorld('douga', {
     folderPatterns: () => foldering.PATTERNS,
     // 種類ごとの分け先
     kinds: () => kinds.KINDS.map((k) => ({ id: k.id, name: k.name, folder: k.folder })),
+    kindName: (id) => kinds.kindFor(id).name,
     kindFolder: (id, named) => kinds.folderOf(id, named),
     kindOf: (about) => kinds.kindOf(about),
     // もう落としてあるファイルを、後から分ける
@@ -222,6 +224,14 @@ contextBridge.exposeInMainWorld('douga', {
     shortcutFor: (event) => shortcutsShared.fromDom(event),
     cookies: (urls) => ipcRenderer.invoke('browse:cookies', urls),
     cookieFile: (urls) => ipcRenderer.invoke('browse:cookieFile', urls),
+    fetch: (wcId, url) => ipcRenderer.invoke('browse:fetch', { wcId, url }),
+    // ページにあるものを全部数え上げる（絵・音・資料・書庫まで）
+    assetScript: () => pageAssets.collectScript(),
+    assetMerge: (videos, assets) => pageAssets.merge(videos, assets),
+    assetCounts: (list) => pageAssets.countsOf(list),
+    assetOnly: (list, show) => pageAssets.onlyKinds(list, show),
+    assetSummary: (list, picked) => pageAssets.summaryOf(list, picked),
+    assetToQueue: (item) => pageAssets.goesToQueue(item),
     // ページの中の動画を数え上げて、選んでまとめて入れる
     videoScript: () => pageVideos.collectScript(),
     videoMerge: (found, candidates) => pageVideos.merge(found, candidates),

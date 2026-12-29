@@ -30,7 +30,26 @@
       </li>
     </ul>
 
-    <!-- 4. 拾ってはいけないもの -->
+    <!-- 4. 動画以外のもの。「ページから集める」で拾う -->
+    <p>
+      <!--
+        わざと小さく出す。ブラウザ自身が選ぶのは small のほうなので、
+        「いちばん大きいものを選ぶ」が効いていないと big は出てこない
+      -->
+      <img
+        src="https://example.com/photo.jpg"
+        srcset="https://example.com/small.jpg 320w, https://example.com/big.jpg 4096w"
+        sizes="50px"
+        width="50"
+        alt="写真"
+      />
+      <a href="/doc/manual.pdf">説明書</a>
+      <a href="/pack/all.zip">まとめ</a>
+      <audio src="https://example.com/song.mp3"></audio>
+    </p>
+    <div style="background-image: url('https://example.com/back.png')">背景つき</div>
+
+    <!-- 5. 拾ってはいけないもの -->
     <a href="/about">会社について</a>
     <a href="/help"><img src="https://example.com/h.jpg" alt="助け" />使い方</a>
     <a href="javascript:void(0)"><img src="https://example.com/x.jpg" alt="罠" />9:99</a>
