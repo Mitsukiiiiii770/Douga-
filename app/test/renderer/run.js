@@ -393,6 +393,72 @@ check('全部鳴らす設定にすると、全部鳴る', quietIn(allLoud) === 0
 check('分けるのをやめたら 1 枚だけ', shownIn(backToOne) === 1, backToOne);
 check('分けた形も外れる', backToOne && backToOne.split === false, backToOne);
 
+group('枠の大きさを変える');
+/*
+ * 境目をつまんで引く。ページの上を指が通るので、透明な板を
+ * 敷かないと動きがページへ吸われて、境目が置いていかれる。
+ */
+const sizeLook =
+  '(() => {' +
+  '  const host = browseHost();' +
+  '  const now = getComputedStyle(host);' +
+  '  return JSON.stringify({' +
+  "    x: host.style.getPropertyValue('--split-x')," +
+  "    cols: now.gridTemplateColumns," +
+  "    grips: host.querySelectorAll('.pane-grip').length," +
+  "    shields: host.querySelectorAll('.pane-shield').length," +
+  '    kept: JSON.stringify(browseState.splitSizes),' +
+  '    held: window.probeHeld === undefined ? null : window.probeHeld' +
+  '  });' +
+  '})()';
+const pull = (to) =>
+  '(() => {' +
+  '  const host = browseHost();' +
+  '  const at = host.getBoundingClientRect();' +
+  "  const grip = host.querySelector('.pane-grip-x');" +
+  '  const where = (f) => ({ clientX: at.left + at.width * f, clientY: at.top + 10,' +
+  '    bubbles: true, cancelable: true });' +
+  "  grip.dispatchEvent(new PointerEvent('pointerdown', where(0.5)));" +
+  "  window.dispatchEvent(new PointerEvent('pointermove', where(" + to + ')));' +
+  "  window.probeHeld = host.querySelectorAll('.pane-shield').length;" +
+  "  window.dispatchEvent(new PointerEvent('pointerup', where(" + to + ')));' +
+  '  return held;' +
+  '})()';
+const sized = openCase({
+  settings: {
+    restoreTabs: true,
+    maxBrowseTabs: 0,
+    splitLayout: 'four',
+    splitSizes: { four: { x: 0.3, y: 0.5 } }
+  },
+  session: {
+    tabs: [{ url: 'about:blank#a' }, { url: 'about:blank#b' }],
+    activeIndex: 0
+  },
+  extra: sizeLook,
+  steps: [
+    'null',
+    // 境目を右へ引く
+    pull(0.75),
+    // 端より先へは行かせない
+    pull(0.99),
+    // 分けるのをやめたら、つまみも消える
+    "(() => { const s = document.getElementById('split-layout');" +
+    " s.value = 'one'; s.dispatchEvent(new Event('change')); })()"
+  ]
+});
+const [sizeFirst, pulled, far, sizeOff] = sized.step || [];
+check('覚えている大きさで開く', sizeFirst && sizeFirst.x === '30.00%', sizeFirst);
+check('その形で並ぶ', sizeFirst && /^\d/.test(sizeFirst.cols || '') && sizeFirst.cols.split(' ').length === 2, sizeFirst);
+check('つまみが 2 本出る', sizeFirst && sizeFirst.grips === 2, sizeFirst);
+check('ふだんは板を敷かない', sizeFirst && sizeFirst.shields === 0, sizeFirst);
+check('引いた所まで動く', pulled && pulled.x === '75.00%', pulled);
+check('引いている間は板を敷く', pulled && pulled.held === 1, pulled);
+check('離したら板を外す', pulled && pulled.shields === 0, pulled);
+check('動かした分を覚える', pulled && JSON.parse(pulled.kept).four.x === 0.75, pulled);
+check('端まで引いても潰れない', far && far.x === '85.00%', far);
+check('分けるのをやめたら、つまみも消える', sizeOff && sizeOff.grips === 0, sizeOff);
+
 group('もう落としてあるファイルを、後から分ける');
 /*
  * 人のファイルを動かすので、押したらすぐ動かす形にはしない。

@@ -88,6 +88,39 @@ const split = require('../src/shared/split');
 })();
 
 (() => {
+  group('枠の大きさ');
+  check('分けないときは動かす所が無い', split.knobsOf('one').length === 0);
+  check('左右 2 つは縦の境目だけ', split.knobsOf('two').join() === 'x');
+  check('3 つは縦と横', split.knobsOf('three').join() === 'x,y');
+  check('4 つも縦と横', split.knobsOf('four').join() === 'x,y');
+  check('知らない分け方でも落ちない', split.knobsOf('なにか').length === 0);
+
+  check('既定は半々', split.sizesFrom({}, 'two').x === 0.5);
+  check('覚えた値を使う', split.sizesFrom({ splitSizes: { two: { x: 0.7 } } }, 'two').x === 0.7);
+  check(
+    '分け方ごとに別で覚える',
+    split.sizesFrom({ splitSizes: { two: { x: 0.7 } } }, 'four').x === 0.5
+  );
+  check('使わない境目は返さない', split.sizesFrom({}, 'two').y === undefined);
+  check('分けないときは何も返さない', Object.keys(split.sizesFrom({}, 'one')).length === 0);
+
+  check('端まで寄せても潰れない', split.clampSize(0) === split.MIN_SIZE);
+  check('反対の端も同じ', split.clampSize(1) === split.MAX_SIZE);
+  check('数でない値は半々に戻す', split.clampSize('なにか') === 0.5);
+  check('壊れた値を覚えていても直す', split.sizesFrom({ splitSizes: { two: { x: 9 } } }, 'two').x === split.MAX_SIZE);
+
+  const saved = split.withSize({ splitSizes: { four: { y: 0.3 } } }, 'four', 'x', 0.7);
+  check('動かした分を覚える', saved.four.x === 0.7, saved);
+  check('同じ分け方の、もう一本は残す', saved.four.y === 0.3, saved);
+  check(
+    '他の分け方の分は触らない',
+    split.withSize({ splitSizes: { two: { x: 0.2 } } }, 'four', 'x', 0.7).two.x === 0.2
+  );
+  check('無い境目は覚えない', split.withSize({}, 'two', 'y', 0.7).two === undefined);
+  check('覚えるときも端は守る', split.withSize({}, 'two', 'x', 0.99).two.x === split.MAX_SIZE);
+})();
+
+(() => {
   group('枠を押したときの合図');
   const code = split.focusScript();
   check('印を出す', code.includes(split.MARK));

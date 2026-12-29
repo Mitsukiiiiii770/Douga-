@@ -1568,21 +1568,66 @@ body.is-mini .browse-view {
 .browse-view.is-split {
   display: grid;
   gap: 2px;
+  position: relative;
+  /* 境目の位置。引いて動かした分はここに入る */
+  --split-x: 50%;
+  --split-y: 50%;
 }
 .browse-view.split-two {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: var(--split-x) 1fr;
   grid-template-rows: 1fr;
   grid-template-areas: 'p1 p2';
 }
 .browse-view.split-three {
-  grid-template-columns: 2fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: var(--split-x) 1fr;
+  grid-template-rows: var(--split-y) 1fr;
   grid-template-areas: 'p1 p2' 'p1 p3';
 }
 .browse-view.split-four {
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: var(--split-x) 1fr;
+  grid-template-rows: var(--split-y) 1fr;
   grid-template-areas: 'p1 p2' 'p3 p4';
+}
+
+/*
+ * 境目のつまみ。
+ * 線そのものは細いので、つまめる幅を広めに取って上に重ねる。
+ */
+.pane-grip {
+  position: absolute;
+  z-index: 4;
+  background: transparent;
+}
+.pane-grip:hover,
+.pane-grip:active {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.pane-grip-x {
+  top: 0;
+  bottom: 0;
+  left: var(--split-x);
+  width: 9px;
+  margin-left: -4px;
+  cursor: col-resize;
+}
+.pane-grip-y {
+  left: 0;
+  right: 0;
+  top: var(--split-y);
+  height: 9px;
+  margin-top: -4px;
+  cursor: row-resize;
+}
+/* 3 つのときの横の境目は、右側だけ分ける */
+.browse-view.split-three .pane-grip-y {
+  left: var(--split-x);
+}
+/* つまんでいる間、動きがページへ吸われないように敷く板 */
+.pane-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
 }
 .browse-view.is-split webview {
   width: 100%;

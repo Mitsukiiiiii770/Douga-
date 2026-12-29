@@ -40,6 +40,22 @@ const SOUNDS = [
 const DEFAULT_SOUND = 'focus';
 
 /**
+ * 枠の大きさ。
+ *
+ * 縦の境目（x）と横の境目（y）の 2 本だけで足りる。
+ * - 左右 2 つ … x
+ * - 3 つ     … x（左の大きさ）と y（右側の上下）
+ * - 4 つ     … x と y
+ *
+ * 片方を潰しきれないよう、端は残す。0 にできると、戻し方が
+ * 分からなくなる。
+ */
+const MIN_SIZE = 0.15;
+const MAX_SIZE = 0.85;
+const DEFAULT_SIZE = 0.5;
+const KNOBS = { one: [], two: ['x'], three: ['x', 'y'], four: ['x', 'y'] };
+
+/**
  * 枠を押したことを、画面側へ知らせる合図。
  *
  * ページの中から画面へ直に話す道は無いので、console に印の付いた
@@ -127,6 +143,39 @@ function mutedIn(panes, focus, sound) {
   return shown.filter((id) => id !== loud);
 }
 
+/** その分け方で動かせる境目 */
+function knobsOf(layout) {
+  return KNOBS[layout] || KNOBS.one;
+}
+
+function clampSize(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return DEFAULT_SIZE;
+  return Math.min(MAX_SIZE, Math.max(MIN_SIZE, number));
+}
+
+/**
+ * その分け方で、いまの境目の位置。
+ *
+ * 分け方ごとに覚える。左右 2 つで 7:3 にしたからといって、
+ * 4 分割まで 7:3 になるのは、たぶん望まれていない。
+ */
+function sizesFrom(settings, layout) {
+  const all = (settings && settings.splitSizes) || {};
+  const mine = all[layout] || {};
+  const out = {};
+  for (const knob of knobsOf(layout)) out[knob] = clampSize(mine[knob]);
+  return out;
+}
+
+/** 境目を動かした後の、覚えておく形。他の分け方の分は触らない */
+function withSize(settings, layout, knob, value) {
+  const all = { ...((settings && settings.splitSizes) || {}) };
+  if (!knobsOf(layout).includes(knob)) return all;
+  all[layout] = { ...(all[layout] || {}), [knob]: clampSize(value) };
+  return all;
+}
+
 /** 枠を押したら、画面側へ知らせる。入れるのは分けている間だけ */
 function focusScript() {
   return `(() => {
@@ -145,11 +194,18 @@ module.exports = {
   SOUNDS,
   DEFAULT_SOUND,
   MARK,
+  MIN_SIZE,
+  MAX_SIZE,
+  DEFAULT_SIZE,
   layoutFor,
   layoutFrom,
   panesOf,
   soundFrom,
   fill,
   mutedIn,
+  knobsOf,
+  clampSize,
+  sizesFrom,
+  withSize,
   focusScript
 };

@@ -1080,6 +1080,8 @@ const browseState = {
   splitSound: 'focus',
   // どの枠に何を入れているか（タブの id。空きは null）
   panes: [],
+  // 境目の位置。分け方ごとに { x, y }
+  splitSizes: {},
   pipButtons: 'seek'
 };
 
@@ -1642,6 +1644,7 @@ async function initBrowse() {
     browseState.pipMode = api.browse.pipMode(cfg);
     browseState.splitLayout = api.browse.splitLayout(cfg);
     browseState.splitSound = api.browse.splitSound(cfg);
+    browseState.splitSizes = cfg.splitSizes || {};
     browseState.pipButtons = api.browse.pipButtons(cfg);
     browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
@@ -1778,6 +1781,7 @@ function applySplit() {
     host.classList.toggle(`split-${one.id}`, one.id === layout && room > 1);
   }
 
+  applySizes();
   if (room <= 1) {
     for (const other of browseTabs) {
       other.view.hidden = other !== activeTab;
@@ -1787,6 +1791,7 @@ function applySplit() {
       if (other !== activeTab) holdMedia(other);
     }
     renderPaneTags([]);
+    renderGrips();
     return;
   }
 
@@ -1828,6 +1833,82 @@ function applySplit() {
     }
   }
   renderPaneTags(panes);
+  renderGrips();
+}
+
+/** 覚えている境目の位置を、いまの形に当てる */
+function applySizes() {
+  const host = browseHost();
+  const now = api.browse.splitSizes({ splitSizes: browseState.splitSizes }, browseState.splitLayout);
+  for (const knob of ['x', 'y']) {
+    if (now[knob] === undefined) host.style.removeProperty(`--split-${knob}`);
+    else host.style.setProperty(`--split-${knob}`, `${(now[knob] * 100).toFixed(2)}%`);
+  }
+  return now;
+}
+
+/**
+ * 境目をつまんで、枠の大きさを変える。
+ *
+ * つまんでいる間は webview の上に透明な板を敷く。敷かないと、
+ * 指がページの上に入った途端に動きがページへ吸われて、境目が
+ * 置いていかれる。
+ */
+function renderGrips() {
+  const host = browseHost();
+  for (const old of [...host.querySelectorAll('.pane-grip')]) old.remove();
+  const knobs = api.browse.splitKnobs(browseState.splitLayout);
+  for (const knob of knobs) {
+    const grip = document.createElement('div');
+    grip.className = `pane-grip pane-grip-${knob}`;
+    grip.title = '引いて枠の大きさを変える（二度押しで半々に戻る）';
+    grip.addEventListener('pointerdown', (event) => startGrip(event, knob));
+    grip.addEventListener('dblclick', () => saveSize(knob, api.browse.splitSizes({}, browseState.splitLayout)[knob]));
+    host.appendChild(grip);
+  }
+}
+
+function startGrip(event, knob) {
+  event.preventDefault();
+  const host = browseHost();
+  const shield = document.createElement('div');
+  shield.className = 'pane-shield';
+  shield.style.cursor = knob === 'x' ? 'col-resize' : 'row-resize';
+  host.appendChild(shield);
+
+  const move = (step) => {
+    const at = host.getBoundingClientRect();
+    const raw = knob === 'x'
+      ? (step.clientX - at.left) / (at.width || 1)
+      : (step.clientY - at.top) / (at.height || 1);
+    const value = api.browse.splitClamp(raw);
+    host.style.setProperty(`--split-${knob}`, `${(value * 100).toFixed(2)}%`);
+    return value;
+  };
+  let value = move(event);
+
+  const onMove = (step) => {
+    value = move(step);
+  };
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    shield.remove();
+    saveSize(knob, value);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+}
+
+async function saveSize(knob, value) {
+  browseState.splitSizes = api.browse.splitWithSize(
+    { splitSizes: browseState.splitSizes },
+    browseState.splitLayout,
+    knob,
+    value
+  );
+  applySizes();
+  await api.settings.set({ splitSizes: browseState.splitSizes });
 }
 
 /** 枠の上に出す、小さな見出し。どれを聞いているかが分かるようにする */
@@ -4111,6 +4192,7 @@ $('tab-preview').addEventListener('change', async (event) => {
 function fillSplit(saved) {
   browseState.splitLayout = api.browse.splitLayout(saved);
   browseState.splitSound = api.browse.splitSound(saved);
+  browseState.splitSizes = (saved && saved.splitSizes) || {};
   const put = (id, list, value) => {
     const select = $(id);
     if (select.children.length === 0) {

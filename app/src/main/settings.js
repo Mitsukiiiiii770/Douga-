@@ -121,6 +121,8 @@ const DEFAULTS = {
   splitLayout: 'one',
   // 分けているときの音。'focus'（選んでいる 1 つだけ）/ 'all'
   splitSound: 'focus',
+  // 境目の位置。分け方ごとに { x, y }（0.15〜0.85）
+  splitSizes: {},
   // 普通の小窓にしたときの、左右のボタンの使い道
   pipButtons: 'seek',
   // 上の帯の大きさ。normal / small / tiny
