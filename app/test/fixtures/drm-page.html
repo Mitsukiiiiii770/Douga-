@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>DRM で守られた動画のページ（検査用）</title>
+  </head>
+  <body>
+    <h1>DRM で守られた動画のページ（検査用）</h1>
+    <!-- 住所は取れるが、守られているので落とせない、という形 -->
+    <video id="v" width="320" height="180" src="https://example.com/protected.mp4"></video>
+    <script>
+      // 実際のサイトは、再生を押した時点で鍵の仕組みを尋ねに行く。
+      // 読み込みの途中ではなく、少し後から呼ばれる形を真似る
+      setTimeout(() => {
+        navigator
+          .requestMediaKeySystemAccess('com.widevine.alpha', [
+            {
+              initDataTypes: ['cenc'],
+              videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }]
+            }
+          ])
+          .catch(() => {
+            /* この環境に Widevine が無くても、尋ねたことは伝わる */
+          });
+      }, 400);
+    </script>
+  </body>
+</html>

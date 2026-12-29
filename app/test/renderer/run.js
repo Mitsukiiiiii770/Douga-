@@ -393,6 +393,48 @@ check('全部鳴らす設定にすると、全部鳴る', quietIn(allLoud) === 0
 check('分けるのをやめたら 1 枚だけ', shownIn(backToOne) === 1, backToOne);
 check('分けた形も外れる', backToOne && backToOne.split === false, backToOne);
 
+group('DRM で守られているページ');
+/*
+ * Douga は DRM を外さない。できるのは「これは取り込めない」と
+ * 押す前に伝えることだけ。本物のページで、本当に気付けるかを見る。
+ */
+const drmCase = openCase({
+  settings: { restoreTabs: true, maxBrowseTabs: 0 },
+  session: {
+    tabs: [{ url: 'file://' + __dirname + '/../fixtures/drm-page.html' }],
+    activeIndex: 0
+  },
+  extra:
+    '(() => JSON.stringify({' +
+    '  drm: activeTab ? activeTab.drm : null,' +
+    "  said: document.getElementById('browse-status').textContent," +
+    "  warn: document.getElementById('browse-status').classList.contains('is-warn')," +
+    "  guard: document.getElementById('pick-guard').hidden === false," +
+    "  rows: [...document.querySelectorAll('#pick-list li')].map((li) => ({" +
+    "    tag: li.querySelector('.tag').textContent," +
+    "    on: li.querySelector('input').checked }))" +
+    '}))()',
+  steps: [
+    // 読み込みの少し後に鍵を尋ねに行く。そこで気付けるか
+    '(async () => { await new Promise((r) => setTimeout(r, 1200)); })()',
+    // 一覧を開いたときにも理由が出るか
+    'lookForVideos()',
+    // 「全部選ぶ」を押しても、落とせないものは選ばれないか
+    "(() => document.getElementById('pick-all').click())()"
+  ]
+});
+const [drmSaw, drmList, drmAll] = drmCase.step || [];
+check('守られていることに気付く', drmSaw && drmSaw.drm && drmSaw.drm.name === 'Widevine', drmSaw);
+check('尋ねに行った時点で分かる', drmSaw && drmSaw.drm && drmSaw.drm.how === 'ask', drmSaw);
+check('下の案内で理由を伝える', (drmSaw && drmSaw.said || '').includes('取り込めません'), drmSaw && drmSaw.said);
+check('何で守られているかも出す', (drmSaw && drmSaw.said || '').includes('Widevine'), drmSaw && drmSaw.said);
+check('注意の見た目で出す', drmSaw && drmSaw.warn === true, drmSaw);
+check('外す仕組みは入れていないと書く', (drmSaw && drmSaw.said || '').includes('鍵を外す仕組みは入れていません'), drmSaw && drmSaw.said);
+check('一覧でも理由を出す', drmList && drmList.guard === true, drmList);
+check('その 1 件に札を付ける', (drmList && drmList.rows || []).some((r) => r.tag.startsWith('DRM')), drmList && drmList.rows);
+check('初めから選ばない', (drmList && drmList.rows || []).every((r) => !r.tag.startsWith('DRM') || !r.on), drmList && drmList.rows);
+check('「全部選ぶ」でも選ばない', (drmAll && drmAll.rows || []).every((r) => !r.tag.startsWith('DRM') || !r.on), drmAll && drmAll.rows);
+
 group('ページから集めて、まとめて落とす');
 /*
  * 一覧ページで 1 本ずつ「取り込む」を押していては日が暮れる。

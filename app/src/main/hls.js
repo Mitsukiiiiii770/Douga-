@@ -4,6 +4,7 @@ const http = require('http');
 const https = require('https');
 const { spawn } = require('child_process');
 const binaries = require('./binaries');
+const drm = require('../shared/drm');
 
 /**
  * HLS プレイリストを自前で解析して、ffmpeg で保存する経路。
@@ -188,6 +189,12 @@ function parseDuration(text) {
 async function probe(url, options = {}) {
   const { text, finalUrl } = await fetchText(url, options);
   if (!isPlaylist(text)) return null;
+
+  // DRM で守られている配信は、ここで分かる。鍵は外さないので、
+  // つなげないまま進んで妙な失敗をするより、理由を出して止める。
+  // METHOD=AES-128 はただの暗号化なので、これには当たらない
+  const guarded = drm.fromManifest(text);
+  if (guarded) throw new HlsError(drm.noteFor(guarded));
 
   if (isMaster(text)) {
     const formats = parseMaster(text, finalUrl);

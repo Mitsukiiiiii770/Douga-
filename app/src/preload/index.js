@@ -14,6 +14,7 @@ const pip = require('../shared/pip');
 const split = require('../shared/split');
 const pageVideos = require('../shared/page-videos');
 const pageAssets = require('../shared/page-assets');
+const drm = require('../shared/drm');
 const topBar = require('../shared/top-bar');
 const panelLayout = require('../shared/panel-layout');
 const dropSpot = require('../shared/drop-spot');
@@ -205,6 +206,11 @@ contextBridge.exposeInMainWorld('douga', {
     splitSizes: (settings, layout) => split.sizesFrom(settings, layout),
     splitWithSize: (settings, layout, knob, value) => split.withSize(settings, layout, knob, value),
     splitClamp: (value) => split.clampSize(value),
+    // DRM で守られているかどうか。外さないが、見分けて理由は出す
+    drmScript: () => drm.watchScript(),
+    drmLine: (said) => drm.fromLine(said),
+    drmNote: (info) => drm.noteFor(info),
+    drmTag: (info) => drm.tagFor(info),
     splitMark: () => split.MARK,
     splitScript: () => split.focusScript(),
     pipModes: () => pip.MODES,

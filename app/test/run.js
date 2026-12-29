@@ -47,6 +47,7 @@ const suites = [
   'split.test.js',
   'page-videos.test.js',
   'page-assets.test.js',
+  'drm.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

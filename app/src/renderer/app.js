@@ -1153,6 +1153,8 @@ function createTab({ url = null, view = null, focus = true } = {}) {
     url: '',
     candidates: [],
     loginBlock: null,
+    // DRM で守られているページか。外しはしないが、見分けて理由は出す
+    drm: null,
     // 読み込みの準備ができたか。できる前に行き先を入れても黙って捨てられる
     ready: false,
     // まだ行っていない行き先。準備ができて、表に出たときにここへ行く。
@@ -1190,6 +1192,18 @@ function wireTab(tab) {
    */
   view.addEventListener('console-message', (event) => {
     const said = String(event.message || '');
+    // DRM で守られていると分かったら、押す前に伝える
+    const guarded = api.browse.drmLine(said);
+    if (guarded) {
+      // 実際に流れ始めたほうが確かなので、そちらで上書きする
+      if (!tab.drm || (tab.drm.how === 'ask' && guarded.how === 'play')) tab.drm = guarded;
+      if (tab === activeTab) {
+        renderBrowseStatus();
+        renderPickKinds();
+        renderPickList();
+      }
+      return;
+    }
     // 分けているとき、枠を押したらそれを聞く枠にする
     if (said.startsWith(api.browse.splitMark())) {
       if (browseState.splitLayout !== 'one' && tab !== activeTab) activateTab(tab);
@@ -1224,6 +1238,10 @@ function wireTab(tab) {
     holdMedia(tab);
     // 準備ができるのを待っていた行き先があれば、ここで行く
     if (tab === activeTab) goWaiting(tab);
+    // DRM の見張りを置く。鍵には触れず、尋ねに行ったことだけ見る。
+    // 外せるようにはしない。押す前に「取り込めない」と出すためのもの。
+    // 移動すればページごと消えるが、次の dom-ready でまた置く
+    run(tab, api.browse.drmScript());
   });
 
   view.addEventListener('did-start-navigation', (event) => {
@@ -1236,6 +1254,8 @@ function wireTab(tab) {
     // Google などは埋め込みブラウザからのログインを拒否する。
     // 何も出ないとアプリの不具合に見えるので、理由をその場で伝える
     tab.loginBlock = api.browse.loginBlock(event.url);
+    // 別のページへ行ったら、DRM の見立ても古い
+    tab.drm = null;
     api.browse.reset({ id: tab.wcId, url: event.url });
     if (tab === activeTab) {
       syncUrlBar();
@@ -1969,6 +1989,15 @@ function renderBrowseStatus() {
   const candidates = activeTab ? activeTab.candidates : [];
   const usable = candidates.filter((c) => !c.noise).length;
   const status = $('browse-status');
+
+  // DRM で守られていることは、件数より先に伝える。
+  // 待たされた挙句に「失敗しました」と出るのがいちばん困る
+  if (activeTab && activeTab.drm) {
+    status.textContent = api.browse.drmNote(activeTab.drm);
+    status.classList.remove('is-ready');
+    status.classList.add('is-warn');
+    return;
+  }
 
   // ログインできない理由は、動画の件数より先に伝える
   if (activeTab && activeTab.loginBlock) {
@@ -3450,14 +3479,30 @@ async function lookForVideos() {
     const assets = await ask(api.browse.assetScript());
     pickState.items = api.browse.assetMerge(videos, assets);
     pickState.show = [];
-    // 初めは全部選んでおく。要らないものを外すほうが速い
-    pickState.picked = new Set(pickState.items.map((one) => one.url));
+    // 初めは全部選んでおく。要らないものを外すほうが速い。
+    // ただし DRM で守られているページの動画は、落とせないので選ばない
+    // （どの住所が守られているかまでは分からないので、印を付けて外しておく）
+    pickState.picked = new Set(
+      pickState.items.filter((one) => !guardedItem(one)).map((one) => one.url)
+    );
     renderPickKinds();
     renderPickList();
     $('pick-sheet').hidden = false;
   } finally {
     button.disabled = false;
   }
+}
+
+/**
+ * DRM のせいで取り込めない見込みのものか。
+ *
+ * 分かるのは「このページが DRM を使っている」ところまでで、どの
+ * 住所が守られているかまでは分からない。だから解析を通すもの
+ * （動画・音声）にだけ印を付け、絵や資料はそのままにしておく。
+ */
+function guardedItem(item) {
+  if (!activeTab || !activeTab.drm) return false;
+  return !!item && item.where === 'queue';
 }
 
 /** 種類で絞る札。押した種類だけを出す（何も押していなければ全部） */
@@ -3523,8 +3568,16 @@ function renderPickList() {
     });
     const how = document.createElement('span');
     how.className = 'tag';
-    how.textContent = item.time || api.settings.kindName(item.kind);
-    how.title = item.where === 'queue' ? 'キューに入れて解析します' : '保存先にそのまま落とします';
+    const guarded = guardedItem(item);
+    if (guarded) {
+      how.classList.add('is-warn');
+      how.textContent = api.browse.drmTag(activeTab.drm);
+      how.title = api.browse.drmNote(activeTab.drm);
+      li.classList.add('is-guarded');
+    } else {
+      how.textContent = item.time || api.settings.kindName(item.kind);
+      how.title = item.where === 'queue' ? 'キューに入れて解析します' : '保存先にそのまま落とします';
+    }
     li.append(box, label, how);
     list.appendChild(li);
   }
@@ -3533,6 +3586,10 @@ function renderPickList() {
 
 function syncPickNote() {
   const chosen = pickState.items.filter((one) => pickState.picked.has(one.url));
+  const guard = $('pick-guard');
+  const guarded = activeTab && activeTab.drm;
+  guard.hidden = !guarded;
+  if (guarded) guard.textContent = api.browse.drmNote(activeTab.drm);
   $('pick-note').textContent = api.browse.assetSummary(pickState.items, chosen);
   $('pick-add').disabled = chosen.length === 0;
 }
@@ -3583,8 +3640,11 @@ $('pick-close').addEventListener('click', () => {
   $('pick-sheet').hidden = true;
 });
 $('pick-all').addEventListener('click', () => {
-  // 出している分（絞り込みを通したもの）だけを選ぶ
-  for (const one of pickShown()) pickState.picked.add(one.url);
+  // 出している分（絞り込みを通したもの）だけを選ぶ。
+  // 落とせないと分かっているものは、押しても選ばない
+  for (const one of pickShown()) {
+    if (!guardedItem(one)) pickState.picked.add(one.url);
+  }
   renderPickList();
 });
 $('pick-none').addEventListener('click', () => {

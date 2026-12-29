@@ -7,6 +7,7 @@ const path = require('path');
 const binaries = require('./binaries');
 const settings = require('./settings');
 const hls = require('./hls');
+const drm = require('../shared/drm');
 
 const PROGRESS_PREFIX = '@@DGPROG@@';
 const PROGRESS_TEMPLATE =
@@ -190,9 +191,9 @@ function run(args, { onLine, signal } = {}) {
 /** yt-dlp の生エラーを日本語の短い説明に寄せる */
 function friendlyError(lines) {
   const text = lines.join('\n');
-  if (/DRM|Widevine|PlayReady|protected by DRM/i.test(text)) {
-    return 'この動画は DRM で保護されているため、ダウンロードできません。';
-  }
+  // DRM は外さない。なぜ落とせないのかを、そのまま伝える
+  const guarded = drm.fromError(text);
+  if (guarded) return drm.noteFor(guarded);
   if (/Sign in|login required|members-only|private video|This video is available to/i.test(text)) {
     return (
       'ログインか年齢確認が必要なページです。' +

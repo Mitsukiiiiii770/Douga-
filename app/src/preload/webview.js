@@ -14,6 +14,7 @@
  */
 
 const { ipcRenderer } = require('electron');
+const drm = require('../shared/drm');
 
 /** 入れ子のフレームでは何もしない。広告枠の中の偽ログイン欄を埋めないため */
 const isTop = (() => {
@@ -142,7 +143,35 @@ function watch() {
   );
 }
 
+/**
+ * DRM で守られた映像が流れ始めたことを、本体へ知らせる。
+ *
+ * ページ側の見張り（main が入れるもの）は読み込みが終わってから
+ * 入るので、それより早く始まる作りだと取り逃す。こちらは最初から
+ * 居るので、流れ始めたことだけは必ず拾える。
+ *
+ * 鍵には触れない。中身を読むことも、どこかへ送ることもしない。
+ * encrypted は上へ上がってこないので、捕まえる側（capture）で待つ。
+ */
+function watchDrm() {
+  document.addEventListener(
+    'encrypted',
+    (event) => {
+      let system = '';
+      try {
+        const keys = event.target && event.target.mediaKeys;
+        system = (keys && keys.keySystem) || '';
+      } catch {
+        /* 読めなければ方式不明のまま伝える */
+      }
+      console.log(drm.MARK + JSON.stringify({ system, how: 'play' }));
+    },
+    true
+  );
+}
+
 function start() {
+  watchDrm();
   watch();
   autofill().catch(() => {});
   // 画面を切り替えても再読み込みしない作りのサイトがある。

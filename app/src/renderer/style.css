@@ -1761,3 +1761,11 @@ body.is-mini .browse-view {
   color: #fff;
   border-color: var(--accent);
 }
+/* DRM で守られていて、取り込めない見込みのもの */
+.pick-list li.is-guarded .pick-name {
+  opacity: 0.55;
+}
+.tag.is-warn {
+  background: var(--warn-bg, #4a2d12);
+  color: var(--warn, #ffcf8f);
+}
