@@ -15,6 +15,7 @@ const split = require('../shared/split');
 const pageVideos = require('../shared/page-videos');
 const pageAssets = require('../shared/page-assets');
 const drm = require('../shared/drm');
+const pageCrawl = require('../shared/page-crawl');
 const topBar = require('../shared/top-bar');
 const panelLayout = require('../shared/panel-layout');
 const dropSpot = require('../shared/drop-spot');
@@ -238,6 +239,12 @@ contextBridge.exposeInMainWorld('douga', {
     assetOnly: (list, show) => pageAssets.onlyKinds(list, show),
     assetSummary: (list, picked) => pageAssets.summaryOf(list, picked),
     assetToQueue: (item) => pageAssets.goesToQueue(item),
+    // 「次のページ」も辿って集める
+    crawlPages: (settings) => pageCrawl.pagesFrom(settings),
+    crawlRobots: (settings) => pageCrawl.robotsFrom(settings),
+    crawlMax: () => pageCrawl.MAX_PAGES,
+    crawlScript: (how) => pageCrawl.crawlScript(how),
+    crawlSummary: (walked) => pageCrawl.summaryOf(walked),
     // ページの中の動画を数え上げて、選んでまとめて入れる
     videoScript: () => pageVideos.collectScript(),
     videoMerge: (found, candidates) => pageVideos.merge(found, candidates),

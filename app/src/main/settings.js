@@ -117,6 +117,10 @@ const DEFAULTS = {
   pipSkipSeconds: 10,
   // 浮かせ方。'small'（Chromium の小窓）/ 'mini'（Douga を小さくして手前に）
   pipMode: 'small',
+  // 「次のページ」をいくつ辿って集めるか。0 なら辿らない
+  crawlPages: 5,
+  // robots.txt に従うか。既定は従う
+  crawlRobots: true,
   // 画面の分け方。'one' / 'two' / 'three' / 'four'
   splitLayout: 'one',
   // 分けているときの音。'focus'（選んでいる 1 つだけ）/ 'all'

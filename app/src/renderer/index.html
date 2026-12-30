@@ -303,6 +303,12 @@
             <!-- DRM で守られているページでは、その理由をここに出す -->
             <p class="notice is-warn" id="pick-guard" hidden></p>
             <div class="pick-kinds" id="pick-kinds"></div>
+            <label class="check pick-more">
+              <input type="checkbox" id="pick-crawl" />
+              <span>次のページも辿る</span>
+              <input type="number" id="pick-pages" min="1" max="20" step="1" />
+              <small class="muted">ページ分</small>
+            </label>
             <div class="pick-tools">
               <button id="pick-all" class="ghost small">全部選ぶ</button>
               <button id="pick-none" class="ghost small">選びなおす</button>

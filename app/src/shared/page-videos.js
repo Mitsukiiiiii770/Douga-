@@ -26,21 +26,22 @@ const MAX_ITEMS = 300;
 const TIME_TEXT = '(?:\\d{1,2}:)?\\d{1,2}:\\d{2}';
 
 /**
- * ページの中で走らせる数え上げ。
+ * 数え上げそのもの。
  *
- * ページの書いたものを読むだけで、何も変えない。
+ * 取ってきた別のページ（次のページ）にも同じ見分け方を当てられるよう、
+ * 文書を受け取る形にしておく。ページの書いたものを読むだけで、
+ * 何も変えない。
  */
-function collectScript(limit = MAX_ITEMS) {
-  return `(() => {
+function collectFunction(limit = MAX_ITEMS) {
+  return `((doc, base, here) => {
   const out = [];
   const seen = new Set();
-  const here = location.href.split('#')[0];
   const time = new RegExp(${JSON.stringify(TIME_TEXT)});
   const put = (url, title, how, extra) => {
     if (!url || out.length >= ${limit}) return;
     let full;
     // base が書いてあるページもあるので、そこを起点にする
-    try { full = new URL(url, document.baseURI || location.href).href; } catch { return; }
+    try { full = new URL(url, base).href; } catch { return; }
     if (!/^https?:/.test(full)) return;
     const key = full.split('#')[0];
     if (key === here && how !== 'video') return;
@@ -67,7 +68,7 @@ function collectScript(limit = MAX_ITEMS) {
   };
 
   // 1. ページ自身が「これは動画です」と名乗っているもの
-  for (const box of document.querySelectorAll('[itemtype*="VideoObject"]')) {
+  for (const box of doc.querySelectorAll('[itemtype*="VideoObject"]')) {
     const link = box.querySelector('[itemprop="url"], [itemprop="contentUrl"], [itemprop="embedUrl"], a[href]');
     const named = box.querySelector('[itemprop="name"], [itemprop="headline"]');
     const url = link ? link.getAttribute('href') || link.getAttribute('content') || link.content : null;
@@ -75,25 +76,25 @@ function collectScript(limit = MAX_ITEMS) {
   }
 
   // 2. いまそこで鳴っているもの
-  for (const video of document.querySelectorAll('video')) {
+  for (const video of doc.querySelectorAll('video')) {
     const src = video.currentSrc || video.src || '';
     // blob: は中からしか開けない。URL を渡しても何も落とせない
     if (src && !src.startsWith('blob:')) {
       const length = Number.isFinite(video.duration) && video.duration > 0
         ? Math.round(video.duration)
         : 0;
-      put(src, nameOf(video) || document.title, 'video', {
+      put(src, nameOf(video) || doc.title, 'video', {
         thumb: video.poster || '',
         time: length ? String(length) : ''
       });
     }
     // 3. 動画を抱えたリンク
     const link = video.closest('a[href]');
-    if (link) put(link.getAttribute('href'), nameOf(link) || document.title, 'card', { thumb: video.poster || thumbOf(link) });
+    if (link) put(link.getAttribute('href'), nameOf(link) || doc.title, 'card', { thumb: video.poster || thumbOf(link) });
   }
 
   // 4. 絵と長さの並んだリンク。一覧ページの札は、だいたいこの形
-  for (const link of document.querySelectorAll('a[href]')) {
+  for (const link of doc.querySelectorAll('a[href]')) {
     if (out.length >= ${limit}) break;
     if (!link.querySelector('img')) continue;
     const said = (link.textContent || '') + ' ' + (link.getAttribute('aria-label') || '');
@@ -102,7 +103,15 @@ function collectScript(limit = MAX_ITEMS) {
     put(link.getAttribute('href'), nameOf(link), 'card', { thumb: thumbOf(link), time: hit[0] });
   }
   return { items: out, more: out.length >= ${limit} };
-})()`;
+})`;
+}
+
+/** 今開いているページを数え上げる */
+function collectScript(limit = MAX_ITEMS) {
+  return (
+    `(${collectFunction(limit)})` +
+    "(document, document.baseURI || location.href, location.href.split('#')[0])"
+  );
 }
 
 /** 数え上げ方の見出し。画面に出して、何を拾ったのか分かるようにする */
@@ -181,6 +190,7 @@ function summaryOf(list, picked) {
 
 module.exports = {
   MAX_ITEMS,
+  collectFunction,
   TIME_TEXT,
   HOWS,
   collectScript,

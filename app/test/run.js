@@ -48,6 +48,8 @@ const suites = [
   'page-videos.test.js',
   'page-assets.test.js',
   'drm.test.js',
+  'robots.test.js',
+  'page-crawl.test.js',
   'window-bounds.test.js',
   'ad-skip.test.js',
   'url-key.test.js',

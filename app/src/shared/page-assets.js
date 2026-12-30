@@ -37,16 +37,22 @@ function extPattern() {
   return `\\.(${all.join('|')})$`;
 }
 
-/** ページの中で走らせる数え上げ。読むだけで、何も変えない */
-function collectScript(limit = MAX_ITEMS, scan = MAX_SCAN) {
-  return `(() => {
+/**
+ * 数え上げそのもの。
+ *
+ * 今開いているページだけでなく、取ってきた別のページ（次のページ）にも
+ * 同じ見分け方を当てられるよう、文書を受け取る形にしておく。
+ * 背景の絵は、画面に出ていない文書では分からないので見ない。
+ */
+function collectFunction(limit = MAX_ITEMS, scan = MAX_SCAN) {
+  return `((doc, base, withStyles) => {
   const out = [];
   const seen = new Set();
   const fileLike = new RegExp(${JSON.stringify(extPattern())}, 'i');
   const put = (url, how) => {
     if (!url || out.length >= ${limit}) return;
     let full;
-    try { full = new URL(url, document.baseURI || location.href).href; } catch { return; }
+    try { full = new URL(url, base).href; } catch { return; }
     // blob: は中からしか開けない。data: は既にここにある
     if (!/^https?:/.test(full)) return;
     const key = full.split('#')[0];
@@ -67,33 +73,34 @@ function collectScript(limit = MAX_ITEMS, scan = MAX_SCAN) {
     return best;
   };
 
-  for (const img of document.querySelectorAll('img')) {
+  for (const img of doc.querySelectorAll('img')) {
     put(biggest(img.getAttribute('srcset')) || img.currentSrc || img.getAttribute('src'), 'image');
   }
-  for (const source of document.querySelectorAll('source[srcset]')) {
+  for (const source of doc.querySelectorAll('source[srcset]')) {
     put(biggest(source.getAttribute('srcset')), 'image');
   }
-  for (const media of document.querySelectorAll('video, audio')) {
+  for (const media of doc.querySelectorAll('video, audio')) {
     put(media.currentSrc || media.getAttribute('src'), 'media');
     put(media.getAttribute('poster'), 'image');
     for (const source of media.querySelectorAll('source[src]')) {
       put(source.getAttribute('src'), 'media');
     }
   }
-  for (const link of document.querySelectorAll('a[href]')) {
+  for (const link of doc.querySelectorAll('a[href]')) {
     const href = link.getAttribute('href') || '';
     let path = href;
-    try { path = new URL(href, document.baseURI || location.href).pathname; } catch { /* そのまま見る */ }
+    try { path = new URL(href, base).pathname; } catch { /* そのまま見る */ }
     if (fileLike.test(path)) put(href, 'link');
   }
-  for (const box of document.querySelectorAll('object[data], embed[src], iframe[src]')) {
+  for (const box of doc.querySelectorAll('object[data], embed[src], iframe[src]')) {
     const src = box.getAttribute('data') || box.getAttribute('src') || '';
     let path = src;
-    try { path = new URL(src, document.baseURI || location.href).pathname; } catch { /* そのまま見る */ }
+    try { path = new URL(src, base).pathname; } catch { /* そのまま見る */ }
     if (fileLike.test(path)) put(src, 'link');
   }
-  // 背景の絵。全部見ると重いページで固まるので、頭から決めた数だけ
-  const all = document.querySelectorAll('*');
+  // 背景の絵。画面に出ている文書でしか分からない。
+  // 全部見ると重いページで固まるので、頭から決めた数だけ
+  const all = withStyles ? doc.querySelectorAll('*') : [];
   const end = Math.min(all.length, ${scan});
   for (let i = 0; i < end; i++) {
     if (out.length >= ${limit}) break;
@@ -103,7 +110,12 @@ function collectScript(limit = MAX_ITEMS, scan = MAX_SCAN) {
     for (const hit of bg.matchAll(/url\\((['"]?)(.*?)\\1\\)/g)) put(hit[2], 'background');
   }
   return { items: out, more: out.length >= ${limit} };
-})()`;
+})`;
+}
+
+/** 今開いているページを数え上げる */
+function collectScript(limit = MAX_ITEMS, scan = MAX_SCAN) {
+  return `(${collectFunction(limit, scan)})(document, document.baseURI || location.href, true)`;
 }
 
 /** 住所の末尾。名前が無いときの呼び名に使う */
@@ -202,6 +214,7 @@ function summaryOf(list, picked) {
 
 module.exports = {
   MAX_ITEMS,
+  collectFunction,
   MAX_SCAN,
   QUEUE_KINDS,
   extPattern,

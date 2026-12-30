@@ -791,6 +791,7 @@ async function loadSettings() {
   browseState.pipMode = api.browse.pipMode(s);
   fillPipModes(browseState.pipMode);
   fillSplit(s);
+  fillCrawl(s);
   fillPipButtons(api.browse.pipButtons(s));
   browseState.pipButtons = api.browse.pipButtons(s);
   $('tab-preview').checked = s.tabPreview !== false;
@@ -1665,6 +1666,9 @@ async function initBrowse() {
     browseState.splitLayout = api.browse.splitLayout(cfg);
     browseState.splitSound = api.browse.splitSound(cfg);
     browseState.splitSizes = cfg.splitSizes || {};
+    browseState.crawlPages = api.browse.crawlPages(cfg);
+    browseState.crawlRobots = api.browse.crawlRobots(cfg);
+    fillCrawl(cfg);
     browseState.pipButtons = api.browse.pipButtons(cfg);
     browseState.tabPreviewLive = cfg.tabPreviewLive !== false;
     browseState.tabPreviewLoads = cfg.tabPreviewLoads === true;
@@ -3454,7 +3458,7 @@ $('browse-capture').addEventListener('click', captureCurrentTab);
  * 当てずっぽうで全部のリンクを並べたりはしない。見付からなければ
  * 「見付かりませんでした」と出すだけ。
  */
-const pickState = { items: [], picked: new Set(), show: [] };
+const pickState = { items: [], picked: new Set(), show: [], pages: [], busy: false };
 
 async function lookForVideos() {
   const view = browseView();
@@ -3462,6 +3466,14 @@ async function lookForVideos() {
   const button = $('browse-pick');
   button.disabled = true;
   try {
+    // 辿るほうは、返ってくるものの形が違う（品物と、見たページ）
+    const ask2 = async (code) => {
+      try {
+        return await view.executeJavaScript(code);
+      } catch {
+        return null;
+      }
+    };
     const ask = async (code) => {
       try {
         const got = await view.executeJavaScript(code);
@@ -3477,7 +3489,21 @@ async function lookForVideos() {
       activeTab.candidates
     );
     const assets = await ask(api.browse.assetScript());
-    pickState.items = api.browse.assetMerge(videos, assets);
+
+    // 一覧ページは何ページにも分かれている。押されていれば続きも辿る。
+    // 相手を殴らないよう、間を空け、ページ数に上限を置いて辿る
+    let more = { items: [], pages: [] };
+    if ($('pick-crawl').checked) {
+      $('pick-note').textContent = '次のページも辿っています…';
+      more = (await ask2(
+        api.browse.crawlScript({
+          pages: pagesWanted(),
+          robots: api.browse.crawlRobots({ crawlRobots: browseState.crawlRobots })
+        })
+      )) || { items: [], pages: [] };
+    }
+    pickState.pages = more.pages || [];
+    pickState.items = api.browse.assetMerge(videos, [...assets, ...(more.items || [])]);
     pickState.show = [];
     // 初めは全部選んでおく。要らないものを外すほうが速い。
     // ただし DRM で守られているページの動画は、落とせないので選ばない
@@ -3584,13 +3610,20 @@ function renderPickList() {
   syncPickNote();
 }
 
+/** 何ページ辿るか。押していなければ 0 */
+function pagesWanted() {
+  const want = Number($('pick-pages').value);
+  return api.browse.crawlPages({ crawlPages: want });
+}
+
 function syncPickNote() {
   const chosen = pickState.items.filter((one) => pickState.picked.has(one.url));
   const guard = $('pick-guard');
   const guarded = activeTab && activeTab.drm;
   guard.hidden = !guarded;
   if (guarded) guard.textContent = api.browse.drmNote(activeTab.drm);
-  $('pick-note').textContent = api.browse.assetSummary(pickState.items, chosen);
+  const walked = pickState.pages.length ? `${api.browse.crawlSummary(pickState.pages)} ` : '';
+  $('pick-note').textContent = walked + api.browse.assetSummary(pickState.items, chosen);
   $('pick-add').disabled = chosen.length === 0;
 }
 
@@ -3652,6 +3685,18 @@ $('pick-none').addEventListener('click', () => {
   renderPickList();
 });
 $('pick-add').addEventListener('click', addPickedVideos);
+$('pick-crawl').addEventListener('change', async () => {
+  // 押していない間は 0 として覚える。次からも辿らない
+  browseState.crawlPages = $('pick-crawl').checked ? pagesWanted() : 0;
+  await api.settings.set({ crawlPages: browseState.crawlPages });
+});
+$('pick-pages').addEventListener('change', async () => {
+  const want = pagesWanted();
+  $('pick-pages').value = String(want || 1);
+  if (!$('pick-crawl').checked) return;
+  browseState.crawlPages = want;
+  await api.settings.set({ crawlPages: want });
+});
 
 /* ---------------- 更新で変わった点 ---------------- */
 
@@ -4426,6 +4471,15 @@ $('tab-preview').addEventListener('change', async (event) => {
 });
 
 /** 普通の小窓にしたときの、左右のボタンの使い道を選ぶ欄を埋める */
+function fillCrawl(saved) {
+  browseState.crawlPages = api.browse.crawlPages(saved);
+  browseState.crawlRobots = api.browse.crawlRobots(saved);
+  const pages = $('pick-pages');
+  pages.max = String(api.browse.crawlMax());
+  pages.value = String(browseState.crawlPages || 5);
+  $('pick-crawl').checked = browseState.crawlPages > 0;
+}
+
 function fillSplit(saved) {
   browseState.splitLayout = api.browse.splitLayout(saved);
   browseState.splitSound = api.browse.splitSound(saved);

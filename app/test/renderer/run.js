@@ -393,6 +393,54 @@ check('全部鳴らす設定にすると、全部鳴る', quietIn(allLoud) === 0
 check('分けるのをやめたら 1 枚だけ', shownIn(backToOne) === 1, backToOne);
 check('分けた形も外れる', backToOne && backToOne.split === false, backToOne);
 
+group('次のページも辿って集める');
+/*
+ * 作り物の答えでは、fetch も DOMParser も robots.txt も通らない。
+ * 小さなサーバーを立てて 3 ページ置き、本当に辿れるかを見る。
+ * 相手を殴らないための歯止め（robots.txt）も、実物で確かめる。
+ */
+function runCrawl(robots) {
+  const done = spawnSync(
+    electron,
+    [path.join(__dirname, 'crawl-case.js'), '--no-sandbox', '--disable-gpu', `--robots=${robots}`],
+    { encoding: 'utf8', timeout: 120000 }
+  );
+  const line = `${done.stdout || ''}`.split('\n').find((l) => l.startsWith('CRAWLED '));
+  try {
+    return line ? JSON.parse(line.slice('CRAWLED '.length)) : null;
+  } catch {
+    return null;
+  }
+}
+const crawled = runCrawl('on');
+const pagesOf = (got) => ((got && got.pages) || []).map((u) => u.replace(/^https?:\/\/[^/]+/, ''));
+const urlsOf2 = (got) => ((got && got.urls) || []).map((u) => u.replace(/^https?:\/\/[^/]+/, ''));
+check('次のページを辿る', pagesOf(crawled).includes('/list/2'), pagesOf(crawled));
+check('rel=next でも辿る', pagesOf(crawled).includes('/list/3'), pagesOf(crawled));
+check('1 ページ目の分を拾う', urlsOf2(crawled).includes('/watch/1'), urlsOf2(crawled));
+check('2 ページ目の分も拾う', urlsOf2(crawled).includes('/watch/2'), urlsOf2(crawled));
+check('3 ページ目の分も拾う', urlsOf2(crawled).includes('/watch/3'), urlsOf2(crawled));
+check('資料も一緒に拾う', urlsOf2(crawled).includes('/doc/3.pdf'), urlsOf2(crawled));
+check('辿ったページ数を言う', (crawled && crawled.note || '').includes('2 ページ分'), crawled && crawled.note);
+check(
+  '次のページの動画も、解析に回す',
+  (crawled && crawled.note || '').includes('動画・音声 3 件'),
+  crawled && crawled.note
+);
+// ここが効かないと、相手に迷惑をかけるうえ IP ごと弾かれる
+check(
+  'robots.txt で止められた先へは行かない',
+  !pagesOf(crawled).some((u) => u.startsWith('/secret/')),
+  pagesOf(crawled)
+);
+const crawledAll = runCrawl('off');
+check(
+  '従わない指定にすれば、そこへも行く',
+  pagesOf(crawledAll).some((u) => u.startsWith('/secret/')),
+  pagesOf(crawledAll)
+);
+check('そのときは、その先の分も拾う', urlsOf2(crawledAll).includes('/watch/9'), urlsOf2(crawledAll));
+
 group('DRM で守られているページ');
 /*
  * Douga は DRM を外さない。できるのは「これは取り込めない」と

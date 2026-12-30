@@ -1769,3 +1769,14 @@ body.is-mini .browse-view {
   background: var(--warn-bg, #4a2d12);
   color: var(--warn, #ffcf8f);
 }
+/* 次のページも辿るかどうか */
+.pick-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pick-more input[type='number'] {
+  width: 56px;
+  padding: 2px 4px;
+}
