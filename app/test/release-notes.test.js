@@ -68,10 +68,15 @@ const notes = require('../src/shared/release-notes');
   check('知らない番号は空', notes.notesFor('9.9.9').length === 0);
   check(
     '版をまたいで数える',
-    notes.allNotes().length === notes.notesFor('0.2.0').length + notes.notesFor('0.3.0').length,
+    notes.allNotes().length ===
+      Object.keys(notes.NOTES).reduce((sum, v) => sum + notes.notesFor(v).length, 0),
     '番号が動かない更新でも新しい項目を出せるように'
   );
-  check('新しい版の項目がある', notes.notesFor('0.3.0').length > 0);
+  check('版はいくつあってもよい', Object.keys(notes.NOTES).length >= 2);
+  check(
+    'どの版にも項目がある',
+    Object.keys(notes.NOTES).every((v) => notes.notesFor(v).length > 0)
+  );
 
   group('今の版の覚書がある');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
