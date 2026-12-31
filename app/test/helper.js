@@ -51,7 +51,11 @@ if (process.platform === 'win32' || process.env.DOUGA_TEST_PY_SHIM) {
   const python = pythonBin();
   cp.spawn = function spawn(bin, args, options) {
     if (python && typeof bin === 'string' && bin.endsWith('.py')) {
-      return real(python, [bin, ...(Array.isArray(args) ? args : [])], options);
+      // Windows の Python は、何も言わないと cp1252 で書き出そうとして
+      // 日本語のファイル名で落ちる。UTF-8 で書かせる
+      const opts = { ...(options || {}) };
+      opts.env = { ...(opts.env || process.env), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
+      return real(python, [bin, ...(Array.isArray(args) ? args : [])], opts);
     }
     return real(bin, args, options);
   };
