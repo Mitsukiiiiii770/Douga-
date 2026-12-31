@@ -61,13 +61,17 @@ function subfolderFor({ pattern = '', pageUrl = '', at = new Date() } = {}) {
     if (piece === 'site') parts.push(siteOf(pageUrl));
     else if (piece === 'date') parts.push(dateOf(at));
   }
-  return parts.filter(Boolean).join(path.sep);
+  // ここで返すのは「/ で区切った、下に作る道」。OS ごとの区切りに
+  // 直すのは resolveOutDir の仕事。ここで path.sep を混ぜると、
+  // 種類ごとの分け方（kinds）が付ける / と混ざって、Windows でだけ
+  // 形の違う道ができてしまう
+  return parts.filter(Boolean).join('/');
 }
 
 /** 保存先そのもの。分け先が無ければ元のまま */
 function resolveOutDir(baseDir, input) {
   const sub = subfolderFor(input);
-  return sub ? path.join(baseDir, sub) : baseDir;
+  return sub ? path.join(baseDir, ...sub.split('/')) : baseDir;
 }
 
 module.exports = { PATTERNS, subfolderFor, resolveOutDir, siteOf, dateOf, safeSegment };

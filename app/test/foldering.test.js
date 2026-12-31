@@ -20,10 +20,22 @@ const sub = (pattern, pageUrl) => f.subfolderFor({ pattern, pageUrl, at });
   check('分けない設定では空', sub('', 'https://a.example/v') === '');
   check('サイトごと', sub('site', 'https://www.hanime.tv/videos/x') === 'hanime.tv');
   check('日付ごと', sub('date', 'https://a.example/v') === '2026-12-04');
+  // どの OS でも同じ形で返す。OS ごとの区切りに直すのは resolveOutDir。
+  // ここで path.sep を混ぜると、種類ごとの分け方が付ける / と混ざる
   check(
     'サイトと日付',
-    sub('site/date', 'https://a.example/v') === path.join('a.example', '2026-12-04'),
+    sub('site/date', 'https://a.example/v') === 'a.example/2026-12-04',
     sub('site/date', 'https://a.example/v')
+  );
+  check(
+    'どの OS でも同じ形で返す',
+    !sub('site/date', 'https://a.example/v').includes('\\'),
+    sub('site/date', 'https://a.example/v')
+  );
+  check(
+    '本当の道にするときに OS の区切りへ直す',
+    f.resolveOutDir(path.join('C:', 'out'), { pattern: 'site/date', pageUrl: 'https://a.example/v', at }) ===
+      path.join('C:', 'out', 'a.example', '2026-12-04')
   );
   check('www は落とす', sub('site', 'https://www.a.example/v') === 'a.example');
   check('知らない指定は無視する', sub('nonsense', 'https://a.example/v') === '');

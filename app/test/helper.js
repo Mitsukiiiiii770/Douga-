@@ -27,6 +27,36 @@ const fakeElectron = {
   }
 };
 
+/*
+ * Windows では .py を直接起動できない（spawn UNKNOWN になる）。
+ * 検査の作り物の yt-dlp は Python で書いてあるので、Windows のときだけ
+ * python を噛ませて同じものを起動する。
+ *
+ * ここを置かないと、Windows の組み立てで「落とす」まわりの検査が
+ * まるごと動かず、通ったように見えて何も確かめていないことになる。
+ * 置き換えるのは検査のときだけで、アプリ側は何も変えない。
+ */
+function pythonBin() {
+  const { spawnSync } = require('child_process');
+  for (const bin of process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python']) {
+    const got = spawnSync(bin, ['-V'], { encoding: 'utf8' });
+    if (!got.error) return bin;
+  }
+  return null;
+}
+
+if (process.platform === 'win32' || process.env.DOUGA_TEST_PY_SHIM) {
+  const cp = require('child_process');
+  const real = cp.spawn;
+  const python = pythonBin();
+  cp.spawn = function spawn(bin, args, options) {
+    if (python && typeof bin === 'string' && bin.endsWith('.py')) {
+      return real(python, [bin, ...(Array.isArray(args) ? args : [])], options);
+    }
+    return real(bin, args, options);
+  };
+}
+
 const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
   if (request === 'electron') return fakeElectron;
