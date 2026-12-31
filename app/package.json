@@ -1,6 +1,6 @@
 {
   "name": "douga",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "動画抽出・ダウンローダー（デスクトップアプリ）",
   "main": "src/main/index.js",
   "scripts": {
@@ -48,7 +48,8 @@
       {
         "provider": "github",
         "owner": "Mitsukiiiiii770",
-        "repo": "Douga-"
+        "repo": "Douga-",
+        "releaseType": "release"
       }
     ]
   },

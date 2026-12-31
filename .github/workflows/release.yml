@@ -49,5 +49,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: douga-windows
-          path: app/dist/*.exe
+          # 自動更新は latest.yml を見るので、.exe だけでは足りない
+          path: |
+            app/dist/*.exe
+            app/dist/*.blockmap
+            app/dist/latest.yml
           if-no-files-found: error
